@@ -27,6 +27,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
   DateTime? customStartDate;
   DateTime? customEndDate;
   bool isLoading = true;
+  String? errorMessage;
 
   final List<String> categories = [
     'Dairy',
@@ -99,6 +100,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       if (!mounted) return;
 
       setState(() {
+        errorMessage = null;
         widget.products
           ..clear()
           ..addAll(savedProducts);
@@ -118,10 +120,35 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
       setState(() {
         isLoading = false;
+        errorMessage = 'Could not load products.';
       });
-
-      _showError('Database error: $e');
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      isLoading = true;
+      errorMessage = null;
+    });
+    _loadData();
+  }
+
+  Widget _buildErrorView() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline, size: 48, color: Colors.red),
+            const SizedBox(height: 12),
+            Text(errorMessage!, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            ElevatedButton(onPressed: _retryLoad, child: const Text('Try again')),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<Product?> _openProductForm([Product? existing]) async {
@@ -415,6 +442,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
       appBar: AppBar(title: const Text('Inventory')),
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
+          : errorMessage != null
+          ? _buildErrorView()
           : Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -491,7 +520,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
             Expanded(
               child: filteredProducts.isEmpty
-                  ? const Center(child: Text('No products found'))
+                  ? Center(
+                child: Text(
+                  widget.products.isEmpty
+                      ? 'No products yet. Tap Add to create one.'
+                      : 'No products match your filters.',
+                ),
+              )
                   : ListView.builder(
                 itemCount: filteredProducts.length,
                 itemBuilder: (context, index) {

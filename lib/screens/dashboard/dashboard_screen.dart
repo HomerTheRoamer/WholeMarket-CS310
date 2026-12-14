@@ -36,6 +36,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final ProductService _productService = ProductService();
   List<Product> products = [];
   bool isLoading = true;
+  String? errorMessage;
   int activeOffers = 0;
   int priceGaps = 0;
   int suggestions = 0;
@@ -49,6 +50,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _loadProducts() async {
     setState(() {
       isLoading = true;
+      errorMessage = null;
     });
 
     try {
@@ -105,10 +107,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
       setState(() {
         isLoading = false;
+        errorMessage = 'Could not load your store data.';
       });
-
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Database error: $e')));
     }
   }
 
@@ -131,6 +131,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       body: SafeArea(
         child: isLoading
             ? const Center(child: CircularProgressIndicator())
+            : errorMessage != null
+            ? _buildErrorView()
             : RefreshIndicator(
           onRefresh: _loadProducts,
           child: ListView(
@@ -283,6 +285,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildErrorView() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline, size: 48, color: Colors.red),
+            const SizedBox(height: 12),
+            Text(errorMessage!, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            ElevatedButton(
+              onPressed: _loadProducts,
+              child: const Text('Try again'),
+            ),
+          ],
         ),
       ),
     );
