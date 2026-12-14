@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/product.dart';
-import '../../database/database_helper.dart';
+import '../../services/product_service.dart';
 import 'product_detail_screen.dart';
 
 class InventoryScreen extends StatefulWidget {
@@ -20,6 +20,7 @@ class InventoryScreen extends StatefulWidget {
 }
 
 class _InventoryScreenState extends State<InventoryScreen> {
+  final ProductService _productService = ProductService();
   String searchText = '';
   // 0 = All, 1 = Next 7 days, 2 = Expired, 3 = Custom, 4 = Next 30 days
   int expiryFilter = 0;
@@ -91,9 +92,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   Future<void> _loadData() async {
     try {
-      final savedProducts = await DatabaseHelper.instance.getProducts();
+      final savedProducts = await _productService.fetchProducts();
 
-      final savedCategories = await DatabaseHelper.instance.getCategories();
+      final savedCategories = await _productService.fetchCategories();
 
       if (!mounted) return;
 
@@ -135,7 +136,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     try {
       // INSERT OR REPLACE:
       // Works for new products and existing products.
-      await DatabaseHelper.instance.insertProduct(result);
+      await _productService.saveProduct(result);
 
       // Read the latest data directly from SQLite.
       await _loadData();
@@ -180,7 +181,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     if (!mounted || confirmed != true) return false;
 
     try {
-      await DatabaseHelper.instance.deleteProduct(product.id);
+      await _productService.deleteProduct(product.id);
 
       await _loadData();
 
@@ -588,6 +589,7 @@ class _ProductFormDialog extends StatefulWidget {
 }
 
 class _ProductFormDialogState extends State<_ProductFormDialog> {
+  final ProductService _productService = ProductService();
   final _formKey = GlobalKey<FormState>();
 
   late final TextEditingController nameController;
@@ -659,7 +661,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
         : name;
 
     try {
-      await DatabaseHelper.instance.insertCategory(categoryName);
+      await _productService.addCategory(categoryName);
 
       if (!mounted) return;
 
