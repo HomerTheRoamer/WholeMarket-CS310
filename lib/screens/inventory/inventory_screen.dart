@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/product.dart';
 import '../../database/database_helper.dart';
@@ -43,7 +44,30 @@ class _InventoryScreenState extends State<InventoryScreen> {
   void initState() {
     super.initState();
     expiryFilter = widget.initialExpiryFilter;
+    if (expiryFilter == 0) {
+      _loadSavedFilter();
+    }
     _loadData();
+  }
+
+  Future<void> _loadSavedFilter() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getInt('inventory_expiry_filter');
+
+    if (!mounted || saved == null) return;
+
+    setState(() {
+      expiryFilter = saved;
+    });
+  }
+
+  Future<void> _changeFilter(int filter) async {
+    setState(() {
+      expiryFilter = filter;
+    });
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('inventory_expiry_filter', filter);
   }
 
   void _showError(String message) {
@@ -57,7 +81,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     if (name.trim().isEmpty) return;
 
     final exists = categories.any(
-      (category) => category.toLowerCase() == name.toLowerCase(),
+          (category) => category.toLowerCase() == name.toLowerCase(),
     );
 
     if (!exists) {
@@ -238,11 +262,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
           String dateLabel(DateTime? date) => date == null
               ? 'Select date'
               : '${date.day.toString().padLeft(2, '0')}/'
-                    '${date.month.toString().padLeft(2, '0')}/${date.year}';
+              '${date.month.toString().padLeft(2, '0')}/${date.year}';
 
           final invalidRange =
               selected == 3 &&
-              (start == null || end == null || start!.isAfter(end!));
+                  (start == null || end == null || start!.isAfter(end!));
 
           return SafeArea(
             child: Padding(
@@ -334,15 +358,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         onPressed: invalidRange
                             ? null
                             : () {
-                                setState(() {
-                                  expiryFilter = selected;
-                                  if (selected == 3) {
-                                    customStartDate = start;
-                                    customEndDate = end;
-                                  }
-                                });
-                                Navigator.pop(sheetContext);
-                              },
+                          setState(() {
+                            expiryFilter = selected;
+                            if (selected == 3) {
+                              customStartDate = start;
+                              customEndDate = end;
+                            }
+                          });
+                          Navigator.pop(sheetContext);
+                        },
                         child: const Text('Apply filters'),
                       ),
                     ),
@@ -374,14 +398,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
       final expiryDate = DateUtils.dateOnly(product.expirationDate);
       final matchesExpiry =
           expiryFilter == 0 ||
-          (expiryFilter == 1 && days >= 0 && days <= 7) ||
-          (expiryFilter == 2 && days < 0) ||
-          (expiryFilter == 4 && days >= 0 && days <= 30) ||
-          (expiryFilter == 3 &&
-              customStartDate != null &&
-              customEndDate != null &&
-              !expiryDate.isBefore(customStartDate!) &&
-              !expiryDate.isAfter(customEndDate!));
+              (expiryFilter == 1 && days >= 0 && days <= 7) ||
+              (expiryFilter == 2 && days < 0) ||
+              (expiryFilter == 4 && days >= 0 && days <= 30) ||
+              (expiryFilter == 3 &&
+                  customStartDate != null &&
+                  customEndDate != null &&
+                  !expiryDate.isBefore(customStartDate!) &&
+                  !expiryDate.isAfter(customEndDate!));
 
       return matchesSearch && matchesExpiry;
     }).toList();
@@ -391,176 +415,160 @@ class _InventoryScreenState extends State<InventoryScreen> {
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
           : Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Manage products and shelf life'),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Manage products and shelf life'),
 
-                  const SizedBox(height: 16),
+            const SizedBox(height: 16),
 
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: ElevatedButton.icon(
-                      onPressed: () => _openProductForm(),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add'),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  TextField(
-                    decoration: const InputDecoration(
-                      hintText: 'Search products',
-                      prefixIcon: Icon(Icons.search),
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: (value) {
-                      setState(() {
-                        searchText = value;
-                      });
-                    },
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('All'),
-                        selected: expiryFilter == 0,
-                        onSelected: (_) {
-                          setState(() {
-                            expiryFilter = 0;
-                          });
-                        },
-                      ),
-                      ChoiceChip(
-                        label: const Text('Next 7 days'),
-                        selected: expiryFilter == 1,
-                        onSelected: (_) {
-                          setState(() {
-                            expiryFilter = 1;
-                          });
-                        },
-                      ),
-                      ChoiceChip(
-                        label: const Text('Expired'),
-                        selected: expiryFilter == 2,
-                        onSelected: (_) {
-                          setState(() {
-                            expiryFilter = 2;
-                          });
-                        },
-                      ),
-                      ChoiceChip(
-                        label: const Text('Next 30 days'),
-                        selected: expiryFilter == 4,
-                        onSelected: (_) {
-                          setState(() {
-                            expiryFilter = 4;
-                          });
-                        },
-                      ),
-                      ActionChip(
-                        avatar: const Icon(Icons.filter_list, size: 18),
-                        label: Text(
-                          expiryFilter == 3 ? 'Custom dates' : 'Filters',
-                        ),
-                        onPressed: _showExpiryFilters,
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  Text('${filteredProducts.length} products'),
-
-                  const SizedBox(height: 12),
-
-                  Expanded(
-                    child: filteredProducts.isEmpty
-                        ? const Center(child: Text('No products found'))
-                        : ListView.builder(
-                            itemCount: filteredProducts.length,
-                            itemBuilder: (context, index) {
-                              final product = filteredProducts[index];
-
-                              return Card(
-                                child: ListTile(
-                                  onTap: () {
-                                    _showProductDetails(product);
-                                  },
-                                  leading: const Icon(
-                                    Icons.inventory_2_outlined,
-                                  ),
-                                  title: Text(product.name),
-                                  subtitle: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${product.category} · '
-                                        '${product.stockQuantity} units · '
-                                        '${product.sellingPrice.toStringAsFixed(2)} TL',
-                                      ),
-                                      const SizedBox(height: 5),
-                                      Row(
-                                        children: [
-                                          Flexible(
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 9,
-                                                    vertical: 4,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: _isExpired(product)
-                                                    ? Colors.red.shade50
-                                                    : _isExpiringSoon(product)
-                                                    ? Colors.orange.shade50
-                                                    : Colors.green.shade50,
-                                                borderRadius:
-                                                    BorderRadius.circular(12),
-                                              ),
-                                              child: Text(
-                                                _isExpired(product)
-                                                    ? 'Expired'
-                                                    : _isExpiringSoon(product)
-                                                    ? 'Expiring Soon (${_daysUntilExpiry(product.expirationDate)} days)'
-                                                    : 'Fresh (${_daysUntilExpiry(product.expirationDate)} days)',
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: _isExpired(product)
-                                                      ? Colors.red.shade800
-                                                      : _isExpiringSoon(product)
-                                                      ? Colors.orange.shade900
-                                                      : Colors.green.shade800,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                  trailing: IconButton(
-                                    icon: const Icon(Icons.close),
-                                    onPressed: () {
-                                      _deleteProduct(product);
-                                    },
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                ],
+            Align(
+              alignment: Alignment.centerRight,
+              child: ElevatedButton.icon(
+                onPressed: () => _openProductForm(),
+                icon: const Icon(Icons.add),
+                label: const Text('Add'),
               ),
             ),
+
+            const SizedBox(height: 16),
+
+            TextField(
+              decoration: const InputDecoration(
+                hintText: 'Search products',
+                prefixIcon: Icon(Icons.search),
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (value) {
+                setState(() {
+                  searchText = value;
+                });
+              },
+            ),
+
+            const SizedBox(height: 12),
+
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('All'),
+                  selected: expiryFilter == 0,
+                  onSelected: (_) => _changeFilter(0),
+                ),
+                ChoiceChip(
+                  label: const Text('Next 7 days'),
+                  selected: expiryFilter == 1,
+                  onSelected: (_) => _changeFilter(1),
+                ),
+                ChoiceChip(
+                  label: const Text('Expired'),
+                  selected: expiryFilter == 2,
+                  onSelected: (_) => _changeFilter(2),
+                ),
+                ChoiceChip(
+                  label: const Text('Next 30 days'),
+                  selected: expiryFilter == 4,
+                  onSelected: (_) => _changeFilter(4),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.filter_list, size: 18),
+                  label: Text(
+                    expiryFilter == 3 ? 'Custom dates' : 'Filters',
+                  ),
+                  onPressed: _showExpiryFilters,
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 16),
+
+            Text('${filteredProducts.length} products'),
+
+            const SizedBox(height: 12),
+
+            Expanded(
+              child: filteredProducts.isEmpty
+                  ? const Center(child: Text('No products found'))
+                  : ListView.builder(
+                itemCount: filteredProducts.length,
+                itemBuilder: (context, index) {
+                  final product = filteredProducts[index];
+
+                  return Card(
+                    child: ListTile(
+                      onTap: () {
+                        _showProductDetails(product);
+                      },
+                      leading: const Icon(
+                        Icons.inventory_2_outlined,
+                      ),
+                      title: Text(product.name),
+                      subtitle: Column(
+                        crossAxisAlignment:
+                        CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${product.category} · '
+                                '${product.stockQuantity} units · '
+                                '${product.sellingPrice.toStringAsFixed(2)} TL',
+                          ),
+                          const SizedBox(height: 5),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Container(
+                                  padding:
+                                  const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _isExpired(product)
+                                        ? Colors.red.shade50
+                                        : _isExpiringSoon(product)
+                                        ? Colors.orange.shade50
+                                        : Colors.green.shade50,
+                                    borderRadius:
+                                    BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    _isExpired(product)
+                                        ? 'Expired'
+                                        : _isExpiringSoon(product)
+                                        ? 'Expiring Soon (${_daysUntilExpiry(product.expirationDate)} days)'
+                                        : 'Fresh (${_daysUntilExpiry(product.expirationDate)} days)',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: _isExpired(product)
+                                          ? Colors.red.shade800
+                                          : _isExpiringSoon(product)
+                                          ? Colors.orange.shade900
+                                          : Colors.green.shade800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _deleteProduct(product);
+                        },
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -643,7 +651,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
     if (name.isEmpty) return;
 
     final existingCategories = widget.categories.where(
-      (category) => category.toLowerCase() == name.toLowerCase(),
+          (category) => category.toLowerCase() == name.toLowerCase(),
     );
 
     final categoryName = existingCategories.isNotEmpty
@@ -702,7 +710,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
 
     final product = Product(
       id:
-          widget.product?.id ??
+      widget.product?.id ??
           DateTime.now().microsecondsSinceEpoch.toString(),
       name: nameController.text.trim(),
       category: selectedCategory!,
@@ -835,8 +843,8 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                   title: const Text('Expiration Date'),
                   subtitle: Text(
                     '${selectedDate.day}/'
-                    '${selectedDate.month}/'
-                    '${selectedDate.year}',
+                        '${selectedDate.month}/'
+                        '${selectedDate.year}',
                   ),
                   trailing: const Icon(Icons.calendar_today),
                   onTap: _selectDate,
@@ -847,11 +855,11 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                   decoration: const InputDecoration(labelText: 'Season'),
                   items: ['All Year', 'Spring', 'Summer', 'Autumn', 'Winter']
                       .map((season) {
-                        return DropdownMenuItem<String>(
-                          value: season,
-                          child: Text(season),
-                        );
-                      })
+                    return DropdownMenuItem<String>(
+                      value: season,
+                      child: Text(season),
+                    );
+                  })
                       .toList(),
                   onChanged: (value) {
                     if (value != null) {
