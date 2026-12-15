@@ -1,11 +1,13 @@
 import 'package:wholemarket/models/product.dart';
 import 'package:flutter/material.dart';
 
+import 'package:wholemarket/models/promotion.dart';
+
 class CreatePromotionScreen extends StatefulWidget {
   final List<Product> products;
-  final Map<String, dynamic>? existingPromotion;
+  final Promotion? existingPromotion;
 
-  final List<Map<String, dynamic>> existingPromotions;
+  final List<Promotion> existingPromotions;
 
   const CreatePromotionScreen({
     super.key,
@@ -35,18 +37,18 @@ class _CreatePromotionScreenState extends State<CreatePromotionScreen> {
     final promotion = widget.existingPromotion;
 
     if (promotion != null) {
-      _promotionType = promotion['type'] == 'Category' ? 'Category' : 'Product';
+      _promotionType = promotion.type == 'Category' ? 'Category' : 'Product';
+
       if (_promotionType == 'Category') {
-        _selectedCategory = promotion['category'] as String?;
+        _selectedCategory = promotion.category;
       } else {
-        _selectedProductId = promotion['productId'] as String?;
+        _selectedProductId = promotion.productId;
       }
 
-      _discountController.text = (promotion['discount'] as double)
-          .toStringAsFixed(0);
+      _discountController.text = promotion.discount.toString();
 
-      _startDate = promotion['startDate'] as DateTime;
-      _endDate = promotion['endDate'] as DateTime;
+      _startDate = promotion.startDate;
+      _endDate = promotion.endDate;
     }
   }
 
@@ -62,7 +64,11 @@ class _CreatePromotionScreenState extends State<CreatePromotionScreen> {
     final picked = await showDatePicker(
       context: context,
       initialDate: _startDate ?? today,
-      firstDate: DateTime(today.year, today.month, today.day),
+      firstDate:
+          _startDate != null &&
+              _startDate!.isBefore(DateTime(today.year, today.month, today.day))
+          ? _startDate!
+          : DateTime(today.year, today.month, today.day),
       lastDate: DateTime(today.year + 5),
     );
 
@@ -169,26 +175,30 @@ class _CreatePromotionScreenState extends State<CreatePromotionScreen> {
     }
 
     // Detect conflicts between product and category promotions too.
+    // Detect conflicts between product and category promotions too.
     final selectedIds = selectedProducts.map((item) => item.id).toSet();
-    final hasOverlap = widget.existingPromotions.any((promotion) {
-      if (identical(promotion, widget.existingPromotion)) return false;
 
-      final existingStart = promotion['startDate'] as DateTime;
-      final existingEnd = promotion['endDate'] as DateTime;
+    final hasOverlap = widget.existingPromotions.any((promotion) {
+      if (promotion.id == widget.existingPromotion?.id) {
+        return false;
+      }
+
+      final existingStart = promotion.startDate;
+      final existingEnd = promotion.endDate;
+
       final datesOverlap =
           !_endDate!.isBefore(existingStart) &&
           !_startDate!.isAfter(existingEnd);
+
       if (!datesOverlap) return false;
 
-      final existingIds = promotion['type'] == 'Category'
+      final existingIds = promotion.type == 'Category'
           ? products
-                .where((item) => item.category == promotion['category'])
+                .where((item) => item.category == promotion.category)
                 .map((item) => item.id)
                 .toSet()
-          : <String>{
-              if (promotion['productId'] is String)
-                promotion['productId'] as String,
-            };
+          : <String>{if (promotion.productId != null) promotion.productId!};
+
       return selectedIds.intersection(existingIds).isNotEmpty;
     });
 
@@ -204,33 +214,18 @@ class _CreatePromotionScreenState extends State<CreatePromotionScreen> {
       return;
     }
 
-    final promotion = <String, dynamic>{
-      'type': _promotionType,
-      'productId': isCategory ? null : _selectedProductId,
-      'category': isCategory ? _selectedCategory : null,
-      'name': isCategory ? _selectedCategory! : selectedProducts.first.name,
-      'discount': discount,
-      'startDate': _startDate!,
-      'endDate': _endDate!,
-      'dates': '${_formatDate(_startDate)} - ${_formatDate(_endDate)}',
-    };
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(
-          widget.existingPromotion == null
-              ? 'Promotion created'
-              : 'Promotion updated',
-        ),
-        content: const Text('Your promotion has been scheduled successfully.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
+    final promotion = Promotion(
+      id:
+          widget.existingPromotion?.id ??
+          DateTime.now().microsecondsSinceEpoch.toString(),
+      userId: widget.existingPromotion?.userId ?? '',
+      type: _promotionType,
+      productId: isCategory ? null : _selectedProductId,
+      category: isCategory ? _selectedCategory : null,
+      name: isCategory ? _selectedCategory! : selectedProducts.first.name,
+      discount: discount,
+      startDate: _startDate!,
+      endDate: _endDate!,
     );
 
     if (!mounted) return;

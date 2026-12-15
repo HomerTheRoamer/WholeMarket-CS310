@@ -1,9 +1,7 @@
 import 'package:wholemarket/models/product.dart';
 import 'package:flutter/material.dart';
-
-import 'dart:convert';
-
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wholemarket/models/promotion.dart';
+import 'package:wholemarket/providers/promotion_provider.dart';
 
 import 'create_promotion_screen.dart';
 
@@ -25,65 +23,53 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
   DateTime displayedMonth = DateTime(DateTime.now().year, DateTime.now().month);
   late bool showActiveOnly;
 
-  bool _isActive(Map<String, dynamic> promotion) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final start = promotion['startDate'] as DateTime;
-    final end = promotion['endDate'] as DateTime;
-    final startDay = DateTime(start.year, start.month, start.day);
-    final endDay = DateTime(end.year, end.month, end.day);
-    return !today.isBefore(startDay) && !today.isAfter(endDay);
-  }
+  final PromotionProvider _promotionProvider = PromotionProvider();
+  List<Promotion> get promotions => _promotionProvider.promotions;
+  bool _isSaving = false;
+
+  bool _isActive(Promotion promotion) => promotion.isActive;
 
   @override
   void initState() {
     super.initState();
     showActiveOnly = widget.initialShowActiveOnly;
-    _loadPromotions();
+    _promotionProvider.addListener(_onPromotionsChanged);
+    _promotionProvider.loadPromotions();
   }
 
-  // We will replace this with real promotions later.
-  final List<Map<String, dynamic>> promotions = [];
-
-  Future<void> _savePromotions() async {
-    final prefs = await SharedPreferences.getInstance();
-
-    final encodedPromotions = promotions.map((promotion) {
-      return {
-        ...promotion,
-        'startDate': (promotion['startDate'] as DateTime).toIso8601String(),
-        'endDate': (promotion['endDate'] as DateTime).toIso8601String(),
-      };
-    }).toList();
-
-    await prefs.setString('saved_promotions', jsonEncode(encodedPromotions));
+  void _onPromotionsChanged() {
+    if (mounted) setState(() {});
   }
 
-  Future<void> _loadPromotions() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedData = prefs.getString('saved_promotions');
+  @override
+  void dispose() {
+    _promotionProvider.removeListener(_onPromotionsChanged);
+    _promotionProvider.dispose();
+    super.dispose();
+  }
 
-    if (savedData == null) return;
-
-    final decodedData = jsonDecode(savedData) as List<dynamic>;
-
-    final loadedPromotions = decodedData.map((item) {
-      final promotion = Map<String, dynamic>.from(item as Map);
-
-      promotion['startDate'] = DateTime.parse(promotion['startDate'] as String);
-
-      promotion['endDate'] = DateTime.parse(promotion['endDate'] as String);
-
-      return promotion;
-    }).toList();
-
+  Future<void> _savePromotion(Promotion promotion, String message) async {
+    setState(() => _isSaving = true);
+    final success = await _promotionProvider.savePromotion(promotion);
     if (!mounted) return;
+    setState(() => _isSaving = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(success ? message : 'Could not save promotion.')),
+    );
+  }
 
-    setState(() {
-      promotions
-        ..clear()
-        ..addAll(loadedPromotions);
-    });
+  Future<void> _deletePromotion(String id) async {
+    setState(() => _isSaving = true);
+    final success = await _promotionProvider.deletePromotion(id);
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success ? 'Promotion deleted.' : 'Could not delete promotion.',
+        ),
+      ),
+    );
   }
 
   void _previousMonth() {
@@ -198,8 +184,8 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                     date.day == today.day;
 
                 final hasPromotion = promotions.any((promotion) {
-                  final start = promotion['startDate'] as DateTime;
-                  final end = promotion['endDate'] as DateTime;
+                  final start = promotion.startDate;
+                  final end = promotion.endDate;
 
                   return !date.isBefore(start) && !date.isAfter(end);
                 });
@@ -310,7 +296,22 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                   const SizedBox(height: 12),
 
                   Expanded(
-                    child: visiblePromotions.isEmpty
+                    child: _promotionProvider.isLoading
+                        ? const Center(child: CircularProgressIndicator())
+                        : _promotionProvider.errorMessage != null
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(_promotionProvider.errorMessage!),
+                                TextButton(
+                                  onPressed: _promotionProvider.loadPromotions,
+                                  child: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          )
+                        : visiblePromotions.isEmpty
                         ? Center(
                             child: Text(
                               showActiveOnly ? 'No active promotions today.' : 'No promotions scheduled yet.\nCreate your first promotion!',
@@ -330,12 +331,12 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                               return Card(
                                 child: ListTile(
                                   title: Text(
-                                    promotion['name'] as String,
+                                    promotion.name,
                                     style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
-                                  subtitle: Text(promotion['dates'] as String),
+                                  subtitle: Text(promotion.dates),
 
                                   trailing: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -354,7 +355,7 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                                           ),
                                         ),
                                         child: Text(
-                                          '${(promotion['discount'] as double).toStringAsFixed(0)}% OFF',
+                                          '${promotion.discount.toStringAsFixed(0)}% OFF',
                                           style: TextStyle(
                                             color: Theme.of(context)
                                                 .colorScheme
@@ -372,47 +373,41 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                                               .primary,
                                         ),
                                         tooltip: 'Edit promotion',
-                                        onPressed: () async {
-                                          final updatedPromotion =
-                                              await Navigator.push<
-                                                Map<String, dynamic>
-                                              >(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (context) =>
-                                                      CreatePromotionScreen(
-                                                        products:
-                                                            widget.products,
-                                                        existingPromotion:
-                                                            promotion,
-                                                        existingPromotions:
-                                                            promotions,
+                                        onPressed:
+                                            _isSaving ||
+                                                _promotionProvider.isLoading ||
+                                                _promotionProvider
+                                                        .errorMessage !=
+                                                    null
+                                            ? null
+                                            : () async {
+                                                final updatedPromotion =
+                                                    await Navigator.push<
+                                                      Promotion
+                                                    >(
+                                                      context,
+                                                      MaterialPageRoute(
+                                                        builder: (context) =>
+                                                            CreatePromotionScreen(
+                                                              products: widget
+                                                                  .products,
+                                                              existingPromotion:
+                                                                  promotion,
+                                                              existingPromotions:
+                                                                  promotions,
+                                                            ),
                                                       ),
-                                                ),
-                                              );
+                                                    );
 
-                                          if (!context.mounted) return;
+                                                if (!context.mounted) return;
 
-                                          if (updatedPromotion != null) {
-                                            setState(() {
-                                              promotions[promotions.indexOf(
-                                                    promotion,
-                                                  )] =
-                                                  updatedPromotion;
-                                            });
-                                            await _savePromotions();
-                                            if (!context.mounted) return;
-
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                                  const SnackBar(
-                                                    content: Text(
-                                                      'Promotion updated successfully!',
-                                                    ),
-                                                  ),
-                                                );
-                                          }
-                                        },
+                                                if (updatedPromotion != null) {
+                                                  await _savePromotion(
+                                                    updatedPromotion,
+                                                    'Promotion updated successfully!',
+                                                  );
+                                                }
+                                              },
                                       ),
 
                                       IconButton(
@@ -423,53 +418,57 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                                               .error,
                                         ),
                                         tooltip: 'Delete promotion',
-                                        onPressed: () async {
-                                          final shouldDelete =
-                                              await showDialog<bool>(
-                                                context: context,
-                                                builder: (dialogContext) =>
-                                                    AlertDialog(
-                                                      title: const Text(
-                                                        'Delete promotion?',
-                                                      ),
-                                                      content: const Text(
-                                                        'Are you sure you want to delete this promotion?',
-                                                      ),
-                                                      actions: [
-                                                        TextButton(
-                                                          onPressed: () =>
-                                                              Navigator.pop(
-                                                                dialogContext,
-                                                                false,
-                                                              ),
-                                                          child: const Text(
-                                                            'Cancel',
-                                                          ),
+                                        onPressed:
+                                            _isSaving ||
+                                                _promotionProvider.isLoading ||
+                                                _promotionProvider
+                                                        .errorMessage !=
+                                                    null
+                                            ? null
+                                            : () async {
+                                                final shouldDelete = await showDialog<bool>(
+                                                  context: context,
+                                                  builder: (dialogContext) =>
+                                                      AlertDialog(
+                                                        title: const Text(
+                                                          'Delete promotion?',
                                                         ),
-                                                        TextButton(
-                                                          onPressed: () =>
-                                                              Navigator.pop(
-                                                                dialogContext,
-                                                                true,
-                                                              ),
-                                                          child: const Text(
-                                                            'Delete',
-                                                          ),
+                                                        content: const Text(
+                                                          'Are you sure you want to delete this promotion?',
                                                         ),
-                                                      ],
-                                                    ),
-                                              );
+                                                        actions: [
+                                                          TextButton(
+                                                            onPressed: () =>
+                                                                Navigator.pop(
+                                                                  dialogContext,
+                                                                  false,
+                                                                ),
+                                                            child: const Text(
+                                                              'Cancel',
+                                                            ),
+                                                          ),
+                                                          TextButton(
+                                                            onPressed: () =>
+                                                                Navigator.pop(
+                                                                  dialogContext,
+                                                                  true,
+                                                                ),
+                                                            child: const Text(
+                                                              'Delete',
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                );
 
-                                          if (!mounted) return;
+                                                if (!mounted) return;
 
-                                          if (shouldDelete == true) {
-                                            setState(() {
-                                              promotions.remove(promotion);
-                                            });
-
-                                            await _savePromotions();
-                                          }
-                                        },
+                                                if (shouldDelete == true) {
+                                                  await _deletePromotion(
+                                                    promotion.id,
+                                                  );
+                                                }
+                                              },
                                       ),
                                     ],
                                   ),
@@ -482,35 +481,31 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                   const SizedBox(height: 12),
 
                   ElevatedButton.icon(
-                    onPressed: () async {
-                      final promotion =
-                          await Navigator.push<Map<String, dynamic>>(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => CreatePromotionScreen(
-                                products: widget.products,
-                                existingPromotions: promotions,
+                    onPressed:
+                        _isSaving ||
+                            _promotionProvider.isLoading ||
+                            _promotionProvider.errorMessage != null
+                        ? null
+                        : () async {
+                            final promotion = await Navigator.push<Promotion>(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => CreatePromotionScreen(
+                                  products: widget.products,
+                                  existingPromotions: promotions,
+                                ),
                               ),
-                            ),
-                          );
+                            );
 
-                      if (!context.mounted) return;
+                            if (!context.mounted) return;
 
-                      if (promotion != null) {
-                        setState(() {
-                          promotions.add(promotion);
-                        });
-
-                        await _savePromotions();
-                        if (!context.mounted) return;
-
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Promotion added to planner!'),
-                          ),
-                        );
-                      }
-                    },
+                            if (promotion != null) {
+                              await _savePromotion(
+                                promotion,
+                                'Promotion added to planner!',
+                              );
+                            }
+                          },
                     icon: const Icon(Icons.add),
                     label: const Text('Create promotion'),
                   ),
