@@ -81,17 +81,30 @@ class DiscountRecommendationsScreen extends StatelessWidget {
 
                   // Dynamic product list
                   Expanded(
-                    child: ListView.builder(
-                      itemCount: products.length,
-                      itemBuilder: (context, index) {
-                        final product = products[index];
+                    child: products.isEmpty
+                        ? Center(
+                            child: Text(
+                              'No products available.\n'
+                              'Add products to see discount recommendations.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                            ),
+                          )
+                        : ListView.builder(
+                            itemCount: products.length,
+                            itemBuilder: (context, index) {
+                              final product = products[index];
 
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: _buildProductCard(context, product),
-                        );
-                      },
-                    ),
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 14),
+                                child: _buildProductCard(context, product),
+                              );
+                            },
+                          ),
                   ),
 
                   const SizedBox(height: 12),
