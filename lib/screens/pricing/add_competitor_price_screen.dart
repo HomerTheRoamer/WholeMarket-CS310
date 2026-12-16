@@ -1,5 +1,6 @@
 import 'package:wholemarket/models/product.dart';
 import 'package:flutter/material.dart';
+import 'package:wholemarket/models/competitor_observation.dart';
 
 class AddCompetitorPriceScreen extends StatefulWidget {
   final List<Product> products;
@@ -48,43 +49,19 @@ class _AddCompetitorPriceScreenState extends State<AddCompetitorPriceScreen> {
     }
   }
 
-  // Validates the form and saves the observation
-  Future<void> _saveObservation() async {
+  void _saveObservation() {
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    final observation = {
-      'productId': _selectedProductId!,
-      'store': _storeController.text.trim(),
-      'price': double.parse(_priceController.text.trim().replaceAll(',', '.')),
-      'date': _selectedDate,
-    };
-
-    // Show confirmation dialog
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Observation saved'),
-          content: const Text(
-            'The competitor price has been recorded successfully.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-              },
-              child: const Text('OK'),
-            ),
-          ],
-        );
-      },
+    final observation = CompetitorObservation(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      productId: _selectedProductId!,
+      store: _storeController.text.trim(),
+      price: double.parse(_priceController.text.trim().replaceAll(',', '.')),
+      date: _selectedDate,
     );
 
-    if (!mounted) return;
-
-    // Return the observation to Screen 09
     Navigator.pop(context, observation);
   }
 
@@ -177,7 +154,7 @@ class _AddCompetitorPriceScreenState extends State<AddCompetitorPriceScreen> {
                     ),
                     decoration: const InputDecoration(
                       hintText: 'e.g. 47.50',
-                      prefixText: 'â‚º ',
+                      prefixText: '₺ ',
                     ),
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
