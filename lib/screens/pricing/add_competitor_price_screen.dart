@@ -91,6 +91,7 @@ class _AddCompetitorPriceScreenState extends State<AddCompetitorPriceScreen> {
                   // Product dropdown
                   DropdownButtonFormField<String>(
                     initialValue: _selectedProductId,
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       hintText: 'Select a product',
                     ),

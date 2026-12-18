@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../providers/product_provider.dart';
 
 import 'competitor_comparison_screen.dart';
 
@@ -8,11 +11,17 @@ import 'package:wholemarket/models/product.dart';
 import 'package:wholemarket/services/discount_service.dart';
 
 class DiscountRecommendationsScreen extends StatelessWidget {
-  final List<Product> products;
+  final String? productId;
 
-  const DiscountRecommendationsScreen({super.key, required this.products});
+  const DiscountRecommendationsScreen({super.key, this.productId});
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<ProductProvider>();
+    final products = productId == null
+        ? provider.products
+        : provider.products
+              .where((product) => product.id == productId)
+              .toList();
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -59,9 +68,7 @@ class DiscountRecommendationsScreen extends StatelessWidget {
                               context,
                               MaterialPageRoute(
                                 builder: (context) =>
-                                    CompetitorComparisonScreen(
-                                      products: products,
-                                    ),
+                                    const CompetitorComparisonScreen(),
                               ),
                             );
                           },
@@ -81,7 +88,22 @@ class DiscountRecommendationsScreen extends StatelessWidget {
 
                   // Dynamic product list
                   Expanded(
-                    child: products.isEmpty
+                    child: provider.isLoading
+                        ? const Center(child: CircularProgressIndicator())
+                        : provider.errorMessage != null
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(provider.errorMessage!),
+                                TextButton(
+                                  onPressed: provider.loadProducts,
+                                  child: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          )
+                        : products.isEmpty
                         ? Center(
                             child: Text(
                               'No products available.\n'
@@ -114,8 +136,7 @@ class DiscountRecommendationsScreen extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (context) =>
-                              PromotionPlannerScreen(products: products),
+                          builder: (context) => const PromotionPlannerScreen(),
                         ),
                       );
                     },

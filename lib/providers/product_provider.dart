@@ -1,18 +1,20 @@
-import 'package:flutter/foundation.dart';
+import 'session_notifier.dart';
 
 import '../models/product.dart';
 import '../services/product_service.dart';
 
-class ProductProvider extends ChangeNotifier {
-  final ProductService _service = ProductService();
+class ProductProvider extends SessionNotifier {
+  final ProductService _service;
+
+  ProductProvider(String userId) : _service = ProductService(userId);
 
   List<Product> _products = [];
   List<String> _categories = [];
-  bool _isLoading = false;
+  bool _isLoading = true;
   String? _errorMessage;
 
-  List<Product> get products => _products;
-  List<String> get categories => _categories;
+  List<Product> get products => List.unmodifiable(_products);
+  List<String> get categories => List.unmodifiable(_categories);
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
@@ -55,12 +57,17 @@ class ProductProvider extends ChangeNotifier {
 
       final index = _products.indexWhere((p) => p.id == product.id);
       if (index == -1) {
-        _products.add(product);
+        _products.add(
+          Product.fromMap({...product.toMap(), 'user_id': _service.userId}),
+        );
       } else {
-        _products[index] = product;
+        _products[index] = Product.fromMap({
+          ...product.toMap(),
+          'user_id': _service.userId,
+        });
       }
       _products.sort(
-            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
       );
 
       notifyListeners();
@@ -89,7 +96,7 @@ class ProductProvider extends ChangeNotifier {
       await _service.addCategory(category);
 
       final exists = _categories.any(
-            (c) => c.toLowerCase() == category.toLowerCase(),
+        (c) => c.toLowerCase() == category.toLowerCase(),
       );
       if (!exists) {
         _categories.add(category);

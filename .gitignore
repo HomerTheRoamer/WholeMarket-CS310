@@ -150,3 +150,8 @@ android/key.properties
 # iOS
 ios/Pods/
 ios/.symlinks/
+
+# Firebase server credentials (never commit)
+*service-account*.json
+*firebase-adminsdk*.json
+!pubspec.lock

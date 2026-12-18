@@ -1,83 +1,83 @@
-WholeMarket
+# WholeMarket
 
 CS310 Mobile Application Development - Group 24
 
-WholeMarket is a Flutter-based mobile application designed to help small retailers manage their inventory, product pricing, and promotional campaigns.
+WholeMarket helps small retailers manage inventory, compare competitor prices and plan promotions to reduce product waste and improve pricing decisions.
 
-The application aims to reduce product waste, improve pricing decisions and increase business efficiency through smart discount recommendations and inventory management tools.
+## Core features
 
-Core Features
+- Product and inventory management with stock quantities, costs and expiry dates
+- Expiration date tracking and filtering
+- Rules-based discount recommendations
+- Manual competitor price comparison
+- Seasonal promotion planning
+- Dashboard with live inventory, active promotions and pricing summaries
+- Email/password accounts, editable store profiles and saved theme preferences
 
--Product and Inventory Management: Add, edit, and delete products, including prices, costs, stock quantities and expiration dates.
--Expiration Date Tracking and Filtering: Identify and filter products approaching expiration.
--Smart Discount Recommendations: Suggest discounts based on expiration dates, stock levels and product costs.
--Competitor Price Comparison: Manually enter and compare competitors' product prices.
--Seasonal Promotion Planner: Schedule and manage promotional campaigns.
--Dashboard: View inventory summaries, expiring products, promotions and discount suggestions.
+## Technology and data
 
-Optional Features
+- Flutter and Dart
+- Firebase Authentication (email/password)
+- Cloud Firestore (`users/{uid}` profile documents)
+- SQLite for products, categories, promotions and competitor observations
+- Provider for shared app state; SharedPreferences for theme and inventory filters
 
--Sales and waste analytics
--Demand forecasting
--Smart restocking
--Notifications
+The SQLite tables separate records by the Firebase UID. Store records persist on the device; they are not synced between devices. Existing anonymous Step 2 records are preserved by the migration but are not assigned to a signed-in account.
 
-Technologies Used
+## Requirements
 
--Flutter & Dart
--SQLite (local database)
--Git & GitHub
+- Flutter 3.50.1 (Dart 3.14.0), the version used by the project's CI configuration
+- Android Studio and an Android emulator (Android API 23 or newer)
+- Internet access for Firebase Authentication and Firestore
+- For iOS, macOS, Xcode and a separately registered iOS Firebase app
 
-Group Members
+## Run the app
 
--Can Aksoy
--Zeynep Yağmur Demir
--Yasin Berkay Narin
+```bash
+git clone https://github.com/HomerTheRoamer/WholeMarket-CS310.git
+cd WholeMarket-CS310
+flutter pub get
+flutter devices
+flutter run
+```
 
+Start an Android emulator or connect an Android device before running the last command. The application requires valid Firebase client configuration.
 
-## Requirements and Setup
+## Firebase setup
 
-### Flutter Version
+If the team has already committed its Firebase client configuration, no new Firebase project is necessary for grading. Otherwise:
 
-- Flutter: 3.50.1
-- Dart: 3.14.0
+1. Create a project in the [Firebase console](https://console.firebase.google.com/).
+2. Enable Email/Password in Authentication > Sign-in method.
+3. Create a Cloud Firestore database in production mode. Publish the contents of `firestore.rules` in its Rules tab.
+4. Register an Android app with package name `com.example.wholemarket` and download `google-services.json` to `android/app/`.
+5. From the project root, generate the Android Firebase options:
 
-These versions were verified using GitHub Actions.
+   ```bash
+   python3 scripts/configure_firebase_android.py
+   ```
 
-### Development Environment
+   Alternatively, with Firebase CLI and FlutterFire CLI installed, run `firebase login` followed by `flutterfire configure --platforms=android`. For iOS, register the iOS app and configure both platforms using FlutterFire (`flutterfire configure --platforms=android,ios`).
+6. Commit the actual generated `lib/firebase_options.dart` and Android `google-services.json` (plus iOS client configuration if configured). These are app identifiers, not service-account credentials.
 
-- Flutter SDK
-- Android Studio with an Android emulator, or Xcode with an iOS simulator on macOS
-- Tested on a Pixel 9 Android emulator running Android 17 (API 37)
+Do not commit service account files, private keys, or the grading test account password. The test account details are provided in the submission PDF only. To deploy rules with Firebase CLI, use `firebase deploy --only firestore:rules --project YOUR_PROJECT_ID`.
 
-### How to Run
+## Data flow
 
-1. Clone the repository:
+The session gate uses Firebase's authentication stream. Each signed-in user's data providers are created with their UID and are disposed on logout. The dashboard, inventory, pricing and promotions share those providers. Services own access to SQLite and Firebase, while widgets render typed model objects. The profile document is loaded after sign-in and created on registration. Password recovery uses Firebase email links, and signed-in users can change their password after entering their current password.
 
-   `git clone https://github.com/HomerTheRoamer/WholeMarket-CS310.git`
+## Checks
 
-2. Navigate to the project directory:
+```bash
+flutter analyze --no-fatal-infos --no-fatal-warnings
+flutter test
+flutter build apk --debug
+```
 
-   `cd WholeMarket-CS310`
+The GitHub Actions workflow runs analysis, tests and the Android debug build. Live Firebase functionality is checked separately with the configured project and a real device/emulator.
 
-3. Install dependencies:
+## Group members
 
-   `flutter pub get`
-
-4. Start an Android emulator or iOS simulator.
-
-5. Check available devices:
-
-   `flutter devices`
-
-6. Run the application:
-
-   `flutter run`
-
-### Step 2.2 Implementation Notes
-
-- Authentication screens are UI-only demonstrations.
-- Real user accounts and email verification are not implemented in this step.
-- Products are stored locally using SQLite.
-- Selected demo preferences, competitor observations, and promotions use SharedPreferences.
-- Firebase Authentication and user-specific data management are planned for Step 3.
+- Can Aksoy
+- Zeynep Yağmur Demir
+- Yasin Berkay Narin

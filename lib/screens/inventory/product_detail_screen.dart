@@ -34,8 +34,18 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   String _date(DateTime date) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return '${date.day.toString().padLeft(2, '0')} '
         '${months[date.month - 1]} ${date.year}';
@@ -77,7 +87,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       MaterialPageRoute<void>(
         builder: (_) => Scaffold(
           appBar: AppBar(title: const Text('Discount advice')),
-          body: DiscountRecommendationsScreen(products: [_product]),
+          body: DiscountRecommendationsScreen(productId: _product.id),
         ),
       ),
     );
@@ -117,13 +127,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     final statusBackground = expired
         ? colors.errorContainer
         : warning
-            ? colors.tertiaryContainer
-            : colors.primaryContainer;
+        ? colors.tertiaryContainer
+        : colors.primaryContainer;
     final statusForeground = expired
         ? colors.onErrorContainer
         : warning
-            ? colors.onTertiaryContainer
-            : colors.onPrimaryContainer;
+        ? colors.onTertiaryContainer
+        : colors.onPrimaryContainer;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -132,7 +142,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         elevation: 0,
         title: Text(
           'Product details',
-          style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: colors.onSurface,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
       body: SafeArea(
@@ -170,7 +183,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 19,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
                         color: statusBackground,
                         borderRadius: BorderRadius.circular(24),
@@ -186,9 +202,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 29),
-                  _infoRow('Selling price', '${_product.sellingPrice.toStringAsFixed(2)} TL'),
+                  _infoRow(
+                    'Selling price',
+                    '${_product.sellingPrice.toStringAsFixed(2)} TL',
+                  ),
                   const Divider(height: 1),
-                  _infoRow('Unit cost', '${_product.unitCost.toStringAsFixed(2)} TL'),
+                  _infoRow(
+                    'Unit cost',
+                    '${_product.unitCost.toStringAsFixed(2)} TL',
+                  ),
                   const Divider(height: 1),
                   _infoRow('Quantity', '${_product.stockQuantity} units'),
                   const Divider(height: 1),
@@ -208,7 +230,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                       ),
                       child: const Text(
                         'See discount advice',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),

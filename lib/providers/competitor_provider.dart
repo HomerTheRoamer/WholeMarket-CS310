@@ -1,16 +1,19 @@
-import 'package:flutter/foundation.dart';
+import 'session_notifier.dart';
 
 import '../models/competitor_observation.dart';
 import '../services/competitor_service.dart';
 
-class CompetitorProvider extends ChangeNotifier {
-  final CompetitorService _service = CompetitorService();
+class CompetitorProvider extends SessionNotifier {
+  final CompetitorService _service;
+
+  CompetitorProvider(String userId) : _service = CompetitorService(userId);
 
   List<CompetitorObservation> _observations = [];
-  bool _isLoading = false;
+  bool _isLoading = true;
   String? _errorMessage;
 
-  List<CompetitorObservation> get observations => _observations;
+  List<CompetitorObservation> get observations =>
+      List.unmodifiable(_observations);
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
@@ -38,9 +41,17 @@ class CompetitorProvider extends ChangeNotifier {
       );
 
       if (index == -1) {
-        _observations.add(observation);
+        _observations.add(
+          CompetitorObservation.fromMap({
+            ...observation.toMap(),
+            'user_id': _service.userId,
+          }),
+        );
       } else {
-        _observations[index] = observation;
+        _observations[index] = CompetitorObservation.fromMap({
+          ...observation.toMap(),
+          'user_id': _service.userId,
+        });
       }
 
       _observations.sort((a, b) => b.date.compareTo(a.date));

@@ -1,4 +1,7 @@
-import 'package:wholemarket/models/product.dart';
+import 'package:provider/provider.dart';
+
+import '../../providers/product_provider.dart';
+
 import 'package:flutter/material.dart';
 import 'package:wholemarket/models/promotion.dart';
 import 'package:wholemarket/providers/promotion_provider.dart';
@@ -6,14 +9,9 @@ import 'package:wholemarket/providers/promotion_provider.dart';
 import 'create_promotion_screen.dart';
 
 class PromotionPlannerScreen extends StatefulWidget {
-  final List<Product> products;
   final bool initialShowActiveOnly;
 
-  const PromotionPlannerScreen({
-    super.key,
-    required this.products,
-    this.initialShowActiveOnly = false,
-  });
+  const PromotionPlannerScreen({super.key, this.initialShowActiveOnly = false});
 
   @override
   State<PromotionPlannerScreen> createState() => _PromotionPlannerScreenState();
@@ -23,7 +21,7 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
   DateTime displayedMonth = DateTime(DateTime.now().year, DateTime.now().month);
   late bool showActiveOnly;
 
-  final PromotionProvider _promotionProvider = PromotionProvider();
+  PromotionProvider get _promotionProvider => context.read<PromotionProvider>();
   List<Promotion> get promotions => _promotionProvider.promotions;
   bool _isSaving = false;
 
@@ -33,19 +31,14 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
   void initState() {
     super.initState();
     showActiveOnly = widget.initialShowActiveOnly;
-    _promotionProvider.addListener(_onPromotionsChanged);
-    _promotionProvider.loadPromotions();
-  }
-
-  void _onPromotionsChanged() {
-    if (mounted) setState(() {});
   }
 
   @override
-  void dispose() {
-    _promotionProvider.removeListener(_onPromotionsChanged);
-    _promotionProvider.dispose();
-    super.dispose();
+  void didUpdateWidget(covariant PromotionPlannerScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialShowActiveOnly != widget.initialShowActiveOnly) {
+      showActiveOnly = widget.initialShowActiveOnly;
+    }
   }
 
   Future<void> _savePromotion(Promotion promotion, String message) async {
@@ -228,6 +221,9 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    context.watch<PromotionProvider>();
+    final inventory = context.watch<ProductProvider>();
+    final products = inventory.products;
     final visiblePromotions = showActiveOnly
         ? promotions.where(_isActive).toList()
         : promotions;
@@ -296,16 +292,24 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                   const SizedBox(height: 12),
 
                   Expanded(
-                    child: _promotionProvider.isLoading
+                    child: inventory.isLoading || _promotionProvider.isLoading
                         ? const Center(child: CircularProgressIndicator())
-                        : _promotionProvider.errorMessage != null
+                        : (inventory.errorMessage ??
+                                  _promotionProvider.errorMessage) !=
+                              null
                         ? Center(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(_promotionProvider.errorMessage!),
+                                Text(
+                                  (inventory.errorMessage ??
+                                      _promotionProvider.errorMessage)!,
+                                ),
                                 TextButton(
-                                  onPressed: _promotionProvider.loadPromotions,
+                                  onPressed: () {
+                                    inventory.loadProducts();
+                                    _promotionProvider.loadPromotions();
+                                  },
                                   child: const Text('Retry'),
                                 ),
                               ],
@@ -375,6 +379,9 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                                         tooltip: 'Edit promotion',
                                         onPressed:
                                             _isSaving ||
+                                                inventory.isLoading ||
+                                                inventory.errorMessage !=
+                                                    null ||
                                                 _promotionProvider.isLoading ||
                                                 _promotionProvider
                                                         .errorMessage !=
@@ -389,8 +396,8 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                                                       MaterialPageRoute(
                                                         builder: (context) =>
                                                             CreatePromotionScreen(
-                                                              products: widget
-                                                                  .products,
+                                                              products:
+                                                                  products,
                                                               existingPromotion:
                                                                   promotion,
                                                               existingPromotions:
@@ -420,6 +427,9 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                                         tooltip: 'Delete promotion',
                                         onPressed:
                                             _isSaving ||
+                                                inventory.isLoading ||
+                                                inventory.errorMessage !=
+                                                    null ||
                                                 _promotionProvider.isLoading ||
                                                 _promotionProvider
                                                         .errorMessage !=
@@ -483,6 +493,8 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                   ElevatedButton.icon(
                     onPressed:
                         _isSaving ||
+                            inventory.isLoading ||
+                            inventory.errorMessage != null ||
                             _promotionProvider.isLoading ||
                             _promotionProvider.errorMessage != null
                         ? null
@@ -491,7 +503,7 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                               context,
                               MaterialPageRoute(
                                 builder: (context) => CreatePromotionScreen(
-                                  products: widget.products,
+                                  products: products,
                                   existingPromotions: promotions,
                                 ),
                               ),

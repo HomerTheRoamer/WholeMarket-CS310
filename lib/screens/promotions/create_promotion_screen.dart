@@ -40,9 +40,15 @@ class _CreatePromotionScreenState extends State<CreatePromotionScreen> {
       _promotionType = promotion.type == 'Category' ? 'Category' : 'Product';
 
       if (_promotionType == 'Category') {
-        _selectedCategory = promotion.category;
+        _selectedCategory =
+            widget.products.any((p) => p.category == promotion.category)
+            ? promotion.category
+            : null;
       } else {
-        _selectedProductId = promotion.productId;
+        _selectedProductId =
+            widget.products.any((p) => p.id == promotion.productId)
+            ? promotion.productId
+            : null;
       }
 
       _discountController.text = promotion.discount.toString();
@@ -287,6 +293,7 @@ class _CreatePromotionScreenState extends State<CreatePromotionScreen> {
                   if (_promotionType == 'Category')
                     DropdownButtonFormField<String>(
                       key: const ValueKey('category-selector'),
+                      isExpanded: true,
                       initialValue: _selectedCategory,
                       decoration: const InputDecoration(
                         labelText: 'Select category',
@@ -313,6 +320,7 @@ class _CreatePromotionScreenState extends State<CreatePromotionScreen> {
                   if (_promotionType == 'Product')
                     DropdownButtonFormField<String>(
                       key: const ValueKey('product-selector'),
+                      isExpanded: true,
                       initialValue: _selectedProductId,
                       decoration: const InputDecoration(
                         hintText: 'Select a product',

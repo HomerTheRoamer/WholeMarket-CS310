@@ -1,70 +1,76 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
-import '../../navigation/app_routes.dart';
+import '../../providers/auth_provider.dart';
 import '../../widgets/auth_ui.dart';
 
-/// Screen 15. Any six digits advance in the UI demo; no real OTP is created.
 class EmailVerificationScreen extends StatefulWidget {
   const EmailVerificationScreen({super.key});
   @override
-  State<EmailVerificationScreen> createState() => _EmailVerificationScreenState();
+  State<EmailVerificationScreen> createState() =>
+      _EmailVerificationScreenState();
 }
 
 class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
-  final _form = GlobalKey<FormState>();
-  final _code = TextEditingController();
+  bool _busy = false;
+  String? _error;
+  String? _message;
 
-  @override
-  void dispose() {
-    _code.dispose();
-    super.dispose();
-  }
-
-  void _verify() {
-    if (!_form.currentState!.validate()) return;
-    Navigator.pushNamed(context, AppRoutes.resetPassword);
+  Future<void> _run(bool send) async {
+    if (_busy) return;
+    final auth = context.read<AuthProvider>();
+    setState(() {
+      _busy = true;
+      _error = null;
+      _message = null;
+    });
+    final error = send
+        ? await auth.sendVerification()
+        : await auth.checkVerification();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = error;
+      if (error == null) {
+        _message = send
+            ? 'Verification email sent. Check your inbox.'
+            : auth.session?.emailVerified == true
+            ? 'Your email is verified.'
+            : 'Email not verified yet. Open the link and try again.';
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final email = ModalRoute.of(context)?.settings.arguments;
-    final displayEmail = email is String && email.isNotEmpty ? email : 'name@example.com';
+    final session = context.watch<AuthProvider>().session;
+    final verified = session?.emailVerified == true;
     return AccountPage(
       title: 'Email verification',
-      subtitle: 'Enter the code from your inbox',
-      child: Form(
-        key: _form,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const DemoNotice(message: 'UI demo only. Use any 6 digits to continue; no email is sent.'),
-            Text('Email address: $displayEmail'),
-            const SizedBox(height: 18),
-            AccountField(
-              label: 'VERIFICATION CODE',
-              hint: 'Six-digit code',
-              controller: _code,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              maxLength: 6,
-              validator: (value) => value != null && RegExp(r'^\d{6}$').hasMatch(value)
-                  ? null
-                  : 'Enter six digits.',
+      subtitle: 'Verify your email address',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Email address: ${session?.email ?? ''}'),
+          const SizedBox(height: 18),
+          Text(
+            verified ? 'Your email is verified.' : 'Send a verification link to your inbox, then return here to check it.',
+          ),
+          const SizedBox(height: 18),
+          if (_error != null) AccountError(message: _error!),
+          if (_message != null) Text(_message!),
+          if (!verified) ...[
+            AccountPrimaryButton(
+              label: 'Send verification email',
+              onPressed: _busy ? null : () => _run(true),
             ),
-            const SizedBox(height: 18),
-            AccountPrimaryButton(label: 'Verify code', onPressed: _verify),
-            const SizedBox(height: 18),
-            Center(
-              child: TextButton(
-                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Demo only: no new code was sent.')),
-                ),
-                child: const Text('Resend code'),
-              ),
+            TextButton(
+              onPressed: _busy ? null : () => _run(false),
+              child: const Text('I have verified my email'),
             ),
           ],
-        ),
+          if (_busy) const Center(child: CircularProgressIndicator()),
+        ],
       ),
     );
   }

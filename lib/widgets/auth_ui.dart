@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../theme/app_colors.dart';
-
 /// A consistent, scrollable portrait layout for all account screens.
 class AccountPage extends StatelessWidget {
   const AccountPage({
@@ -53,15 +51,18 @@ class AccountPage extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: 30),
-                    Text(title,
-                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            )),
+                    Text(
+                      title,
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
                     const SizedBox(height: 7),
-                    Text(subtitle,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
-                            )),
+                    Text(
+                      subtitle,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                     const SizedBox(height: 28),
                     child,
                   ],
@@ -101,71 +102,74 @@ class AccountField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 19),
-        child: TextFormField(
-          controller: controller,
-          keyboardType: keyboardType,
-          textInputAction: textInputAction,
-          obscureText: obscureText,
-          validator: validator,
-          inputFormatters: inputFormatters,
-          maxLength: maxLength,
-          autocorrect: false,
-          decoration: InputDecoration(
-            labelText: label,
-            hintText: hint,
-            floatingLabelBehavior: FloatingLabelBehavior.always,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: 19),
+    child: TextFormField(
+      controller: controller,
+      keyboardType: keyboardType,
+      textInputAction: textInputAction,
+      obscureText: obscureText,
+      validator: validator,
+      inputFormatters: inputFormatters,
+      maxLength: maxLength,
+      autocorrect: false,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        floatingLabelBehavior: FloatingLabelBehavior.always,
+      ),
+    ),
+  );
 }
 
 // The import for TextInputFormatter is exported by services.dart, not material.dart.
 // Keep one shared widget for form fields so all six screens have identical spacing.
 class AccountPrimaryButton extends StatelessWidget {
-  const AccountPrimaryButton({super.key, required this.label, required this.onPressed});
+  const AccountPrimaryButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+  });
   final String label;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: double.infinity,
-        height: 52,
-        child: ElevatedButton(onPressed: onPressed, child: Text(label)),
-      );
+    width: double.infinity,
+    height: 52,
+    child: ElevatedButton(onPressed: onPressed, child: Text(label)),
+  );
 }
 
-class DemoNotice extends StatelessWidget {
-  const DemoNotice({super.key, this.message = 'UI demo only. No real authentication or email is performed.'});
+class AccountError extends StatelessWidget {
+  const AccountError({super.key, required this.message});
   final String message;
+
   @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(12),
-        margin: const EdgeInsets.only(bottom: 18),
-        decoration: BoxDecoration(
-          color: AppColors.accent,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(children: [
-          const Icon(Icons.info_outline, color: AppColors.primary, size: 18),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(message,
-                style: const TextStyle(fontSize: 12, color: AppColors.text)),
-          ),
-        ]),
-      );
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Text(
+      message,
+      style: TextStyle(color: Theme.of(context).colorScheme.error),
+    ),
+  );
 }
 
 abstract final class AccountValidators {
   static String? requiredText(String? value) =>
       value == null || value.trim().isEmpty ? 'This field is required.' : null;
 
+  static String? profileName(String? value) {
+    final error = requiredText(value);
+    if (error != null) return error;
+    return value!.trim().length > 120 ? 'Use at most 120 characters.' : null;
+  }
+
   static String? email(String? value) {
     if (value == null || value.trim().isEmpty) return 'Email is required.';
     final pattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
-    return pattern.hasMatch(value.trim()) ? null : 'Enter a valid email address.';
+    return pattern.hasMatch(value.trim())
+        ? null
+        : 'Enter a valid email address.';
   }
 
   static String? password(String? value) {
