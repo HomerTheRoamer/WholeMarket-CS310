@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 
 import 'add_competitor_price_screen.dart';
 
-import 'dart:convert';
-
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wholemarket/models/competitor_observation.dart';
+import 'package:wholemarket/providers/competitor_provider.dart';
 
 class CompetitorComparisonScreen extends StatefulWidget {
   final List<Product> products;
@@ -19,53 +18,27 @@ class CompetitorComparisonScreen extends StatefulWidget {
 
 class _CompetitorComparisonScreenState
     extends State<CompetitorComparisonScreen> {
-  final List<Map<String, dynamic>> observations = [];
+  final CompetitorProvider _competitorProvider = CompetitorProvider();
+  List<CompetitorObservation> get observations =>
+      _competitorProvider.observations;
+  bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
-    _loadObservations();
+    _competitorProvider.addListener(_onObservationsChanged);
+    _competitorProvider.loadObservations();
   }
 
-  Future<void> _saveObservations() async {
-    final prefs = await SharedPreferences.getInstance();
-
-    final encodedObservations = observations.map((observation) {
-      return {
-        ...observation,
-        'date': (observation['date'] as DateTime).toIso8601String(),
-      };
-    }).toList();
-
-    await prefs.setString(
-      'saved_competitor_observations',
-      jsonEncode(encodedObservations),
-    );
+  void _onObservationsChanged() {
+    if (mounted) setState(() {});
   }
 
-  Future<void> _loadObservations() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedData = prefs.getString('saved_competitor_observations');
-
-    if (savedData == null) return;
-
-    final decodedData = jsonDecode(savedData) as List<dynamic>;
-
-    final loadedObservations = decodedData.map((item) {
-      final observation = Map<String, dynamic>.from(item as Map);
-
-      observation['date'] = DateTime.parse(observation['date'] as String);
-
-      return observation;
-    }).toList();
-
-    if (!mounted) return;
-
-    setState(() {
-      observations
-        ..clear()
-        ..addAll(loadedObservations);
-    });
+  @override
+  void dispose() {
+    _competitorProvider.removeListener(_onObservationsChanged);
+    _competitorProvider.dispose();
+    super.dispose();
   }
 
   String _formatDate(DateTime date) {
@@ -146,7 +119,23 @@ class _CompetitorComparisonScreenState
 
                   // Scrollable competitor observations
                   Expanded(
-                    child: observations.isEmpty
+                    child: _competitorProvider.isLoading
+                        ? const Center(child: CircularProgressIndicator())
+                        : _competitorProvider.errorMessage != null
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(_competitorProvider.errorMessage!),
+                                TextButton(
+                                  onPressed: () =>
+                                      _competitorProvider.loadObservations(),
+                                  child: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          )
+                        : observations.isEmpty
                         ? Center(
                             child: Text(
                               'No competitor prices yet.\n'
@@ -164,15 +153,16 @@ class _CompetitorComparisonScreenState
                             itemBuilder: (context, index) {
                               final observation = observations[index];
 
-                              final product = products.firstWhere(
-                                (item) => item.id == observation['productId'],
+                              final matchingProducts = products.where(
+                                (item) => item.id == observation.productId,
                               );
-
-                              final competitorPrice =
-                                  observation['price'] as double;
-
-                              final difference =
-                                  product.sellingPrice - competitorPrice;
+                              final product = matchingProducts.isEmpty
+                                  ? null
+                                  : matchingProducts.first;
+                              final competitorPrice = observation.price;
+                              final difference = product == null
+                                  ? null
+                                  : product.sellingPrice - competitorPrice;
 
                               return Padding(
                                 padding: const EdgeInsets.only(bottom: 14),
@@ -184,7 +174,8 @@ class _CompetitorComparisonScreenState
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          product.name,
+                                          product?.name ??
+                                              'Product unavailable',
                                           style: const TextStyle(
                                             fontSize: 17,
                                             fontWeight: FontWeight.bold,
@@ -194,7 +185,7 @@ class _CompetitorComparisonScreenState
                                         const SizedBox(height: 6),
 
                                         Text(
-                                          observation['store'] as String,
+                                          observation.store,
                                           style: TextStyle(
                                             color: Theme.of(context)
                                                 .colorScheme
@@ -211,7 +202,9 @@ class _CompetitorComparisonScreenState
                                           children: [
                                             const Text('Your price'),
                                             Text(
-                                              '${product.sellingPrice.toStringAsFixed(2)} TL',
+                                              product == null
+                                                  ? 'Unavailable'
+                                                  : '${product.sellingPrice.toStringAsFixed(2)} TL',
                                               style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
                                               ),
@@ -245,7 +238,9 @@ class _CompetitorComparisonScreenState
                                         const SizedBox(height: 8),
 
                                         Text(
-                                          difference > 0
+                                          difference == null
+                                              ? 'Price comparison unavailable.'
+                                              : difference > 0
                                               ? 'Your price is ${difference.toStringAsFixed(2)} TL higher.'
                                               : difference < 0
                                               ? 'Your price is ${difference.abs().toStringAsFixed(2)} TL lower.'
@@ -256,7 +251,7 @@ class _CompetitorComparisonScreenState
                                         const SizedBox(height: 8),
 
                                         Text(
-                                          'Observed on ${_formatDate(observation['date'] as DateTime)}',
+                                          'Observed on ${_formatDate(observation.date)}',
                                           style: TextStyle(
                                             color: Theme.of(context)
                                                 .colorScheme
@@ -287,35 +282,42 @@ class _CompetitorComparisonScreenState
                   const SizedBox(height: 12),
 
                   ElevatedButton.icon(
-                    onPressed: () async {
-                      final observation =
-                          await Navigator.push<Map<String, dynamic>>(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => AddCompetitorPriceScreen(
-                                products: widget.products,
-                              ),
-                            ),
-                          );
+                    onPressed:
+                        _isSaving ||
+                            _competitorProvider.isLoading ||
+                            _competitorProvider.errorMessage != null
+                        ? null
+                        : () async {
+                            final observation =
+                                await Navigator.push<CompetitorObservation>(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        AddCompetitorPriceScreen(
+                                          products: widget.products,
+                                        ),
+                                  ),
+                                );
 
-                      if (!context.mounted) return;
+                            if (!context.mounted) return;
 
-                      if (observation != null) {
-                        setState(() {
-                          observations.add(observation);
-                        });
-                        await _saveObservations();
-                        if (!context.mounted) return;
-
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Competitor price added successfully!',
-                            ),
-                          ),
-                        );
-                      }
-                    },
+                            if (observation != null) {
+                              setState(() => _isSaving = true);
+                              final success = await _competitorProvider
+                                  .saveObservation(observation);
+                              if (!mounted) return;
+                              setState(() => _isSaving = false);
+                              ScaffoldMessenger.of(this.context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    success
+                                        ? 'Competitor price added successfully!'
+                                        : 'Could not save competitor price.',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
                     icon: const Icon(Icons.add),
                     label: const Text('Add competitor price'),
                   ),
