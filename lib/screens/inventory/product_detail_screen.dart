@@ -165,9 +165,20 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                     alignment: Alignment.center,
-                    child: Text(
-                      'PRODUCT IMAGE',
-                      style: TextStyle(color: colors.onSurfaceVariant),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.inventory_2_outlined,
+                          size: 56,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          _product.category,
+                          style: TextStyle(color: colors.onSurfaceVariant),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 30),
