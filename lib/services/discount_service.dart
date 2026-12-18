@@ -52,9 +52,15 @@ class DiscountService {
       return 0;
     }
 
-    final expiry = expirationDiscount(daysLeft);
+    final season = currentSeason(today);
+    var expiry = expirationDiscount(daysLeft);
 
-    final seasonal = seasonalDiscount(peakSeason, currentSeason(today));
+    // In its peak season the product sells more easily, so use half the discount.
+    if (peakSeason.trim().toLowerCase() == season.toLowerCase()) {
+      expiry = expiry / 2;
+    }
+
+    final seasonal = seasonalDiscount(peakSeason, season);
 
     return expiry > seasonal ? expiry : seasonal;
   }
@@ -66,10 +72,10 @@ class DiscountService {
 
   // Check whether discount covers unit cost
   static bool isAboveCost(
-    double sellingPrice,
-    double unitCost,
-    double discount,
-  ) {
+      double sellingPrice,
+      double unitCost,
+      double discount,
+      ) {
     return discountedPrice(sellingPrice, discount) >= unitCost;
   }
 }

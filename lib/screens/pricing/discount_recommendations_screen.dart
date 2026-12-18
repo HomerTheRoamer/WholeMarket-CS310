@@ -18,10 +18,24 @@ class DiscountRecommendationsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final provider = context.watch<ProductProvider>();
     final products = productId == null
-        ? provider.products
+        ? List<Product>.of(provider.products)
         : provider.products
-              .where((product) => product.id == productId)
-              .toList();
+        .where((product) => product.id == productId)
+        .toList();
+
+    // Recommended products first, highest discount on top. Expired ones last.
+    double sortValue(Product product) {
+      if (product.isExpired) return -1;
+      final discount = DiscountService.recommendedDiscount(
+        daysLeft: product.daysUntilExpiration,
+        peakSeason: product.peakSeason,
+        today: DateTime.now(),
+      );
+      if (provider.isSuggestionHandled(product.id, discount)) return 0;
+      return discount;
+    }
+
+    products.sort((a, b) => sortValue(b).compareTo(sortValue(a)));
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -68,7 +82,7 @@ class DiscountRecommendationsScreen extends StatelessWidget {
                               context,
                               MaterialPageRoute(
                                 builder: (context) =>
-                                    const CompetitorComparisonScreen(),
+                                const CompetitorComparisonScreen(),
                               ),
                             );
                           },
@@ -92,41 +106,41 @@ class DiscountRecommendationsScreen extends StatelessWidget {
                         ? const Center(child: CircularProgressIndicator())
                         : provider.errorMessage != null
                         ? Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(provider.errorMessage!),
-                                TextButton(
-                                  onPressed: provider.loadProducts,
-                                  child: const Text('Retry'),
-                                ),
-                              ],
-                            ),
-                          )
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(provider.errorMessage!),
+                          TextButton(
+                            onPressed: provider.loadProducts,
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    )
                         : products.isEmpty
                         ? Center(
-                            child: Text(
-                              'No products available.\n'
-                              'Add products to see discount recommendations.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                            ),
-                          )
+                      child: Text(
+                        'No products available.\n'
+                            'Add products to see discount recommendations.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurfaceVariant,
+                        ),
+                      ),
+                    )
                         : ListView.builder(
-                            itemCount: products.length,
-                            itemBuilder: (context, index) {
-                              final product = products[index];
+                      itemCount: products.length,
+                      itemBuilder: (context, index) {
+                        final product = products[index];
 
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 14),
-                                child: _buildProductCard(context, product),
-                              );
-                            },
-                          ),
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: _buildProductCard(context, product, provider),
+                        );
+                      },
+                    ),
                   ),
 
                   const SizedBox(height: 12),
@@ -152,7 +166,11 @@ class DiscountRecommendationsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildProductCard(BuildContext context, Product product) {
+  Widget _buildProductCard(
+      BuildContext context,
+      Product product,
+      ProductProvider provider,
+      ) {
     final daysLeft = product.daysUntilExpiration;
 
     final expiryDiscount = DiscountService.expirationDiscount(daysLeft);
@@ -162,11 +180,18 @@ class DiscountRecommendationsScreen extends StatelessWidget {
       DiscountService.currentSeason(DateTime.now()),
     );
 
-    final discount = DiscountService.recommendedDiscount(
+    final suggestedDiscount = DiscountService.recommendedDiscount(
       daysLeft: daysLeft,
       peakSeason: product.peakSeason,
       today: DateTime.now(),
     );
+
+    final priceChanged = provider.isSuggestionHandled(
+      product.id,
+      suggestedDiscount,
+    );
+
+    final discount = priceChanged ? 0.0 : suggestedDiscount;
 
     final discountedPrice = DiscountService.discountedPrice(
       product.sellingPrice,
@@ -183,17 +208,21 @@ class DiscountRecommendationsScreen extends StatelessWidget {
 
     if (product.isExpired) {
       reason =
-          'This product has expired. '
+      'This product has expired. '
           'It is not eligible for promotion.';
+    } else if (priceChanged) {
+      reason =
+      'The price was changed after this suggestion, '
+          'so no new discount is suggested for now.';
     } else if (discount == 0) {
       reason = 'No promotion is currently recommended.';
     } else if (expiryDiscount >= seasonDiscount) {
       reason =
-          'This product is approaching its expiration '
+      'This product is approaching its expiration '
           'date. A discount may help reduce waste.';
     } else {
       reason =
-          'This product is outside its peak season. '
+      'This product is outside its peak season. '
           'A promotion may help increase demand.';
     }
 
