@@ -1,74 +1,123 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
 
-import 'models/product.dart';
-import 'database/database_helper.dart';
-import 'screens/pricing/discount_recommendations_screen.dart';
-import 'screens/promotions/promotion_planner_screen.dart';
-import 'screens/dashboard/dashboard_screen.dart';
-import 'screens/inventory/inventory_screen.dart';
-import 'screens/pricing/competitor_comparison_screen.dart';
-
-// Group 24 – Screen 01/02/13/14/15/16 and app-wide navigation.
+import 'firebase_options.dart';
 import 'navigation/app_routes.dart';
+import 'providers/auth_provider.dart';
+import 'providers/settings_provider.dart';
+import 'providers/product_provider.dart';
+import 'providers/promotion_provider.dart';
+import 'providers/competitor_provider.dart';
+import 'services/auth_service.dart';
+import 'services/settings_service.dart';
 import 'screens/auth/sign_in_screen.dart';
 import 'screens/auth/sign_up_screen.dart';
 import 'screens/auth/forgot_password_screen.dart';
 import 'screens/auth/email_verification_screen.dart';
 import 'screens/auth/reset_password_screen.dart';
 import 'screens/account/profile_settings_screen.dart';
+import 'screens/dashboard/dashboard_screen.dart';
+import 'screens/inventory/inventory_screen.dart';
+import 'screens/pricing/competitor_comparison_screen.dart';
+import 'screens/pricing/discount_recommendations_screen.dart';
+import 'screens/promotions/promotion_planner_screen.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_colors.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const WholeMarketApp());
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  } catch (_) {
+    runApp(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Could not initialize Firebase. Check the project configuration '
+                'and restart WholeMarket.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return;
+  }
+
+  final settings = SettingsProvider(SettingsService());
+  await settings.load();
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => settings),
+        ChangeNotifierProvider(
+          create: (_) => AuthProvider(FirebaseAuthService()),
+        ),
+      ],
+      child: const WholeMarketApp(),
+    ),
+  );
 }
 
-class WholeMarketApp extends StatefulWidget {
+class WholeMarketApp extends StatelessWidget {
   const WholeMarketApp({super.key});
 
   @override
-  State<WholeMarketApp> createState() => _WholeMarketAppState();
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    if (auth.initializing) {
+      return const MaterialApp(
+        home: Scaffold(body: Center(child: CircularProgressIndicator())),
+      );
+    }
+    if (auth.sessionError != null) {
+      return MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(auth.sessionError!, textAlign: TextAlign.center),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final uid = auth.uid;
+    if (uid == null)
+      return const _SessionApp(key: ValueKey('guest'), signedIn: false);
+
+    // The session key also discards the old navigator and all its protected routes.
+    // Each data provider is created with an immutable authenticated UID.
+    return MultiProvider(
+      key: ValueKey(uid),
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) => ProductProvider(uid)..loadProducts(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => PromotionProvider(uid)..loadPromotions(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => CompetitorProvider(uid)..loadObservations(),
+        ),
+      ],
+      child: const _SessionApp(signedIn: true),
+    );
+  }
 }
 
-class _WholeMarketAppState extends State<WholeMarketApp> {
-  ThemeMode _themeMode = ThemeMode.light;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadThemePreference();
-  }
-
-  Future<void> _loadThemePreference() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (mounted) {
-        setState(() => _themeMode =
-            (prefs.getBool('wholemarket_dark_mode') ?? false)
-                ? ThemeMode.dark
-                : ThemeMode.light);
-      }
-    } catch (_) {
-      // Keep light mode if preferences are unavailable in a UI test.
-    }
-  }
-
-  void _changeTheme(bool dark) {
-    setState(() => _themeMode = dark ? ThemeMode.dark : ThemeMode.light);
-    _persistThemePreference(dark);
-  }
-
-  Future<void> _persistThemePreference(bool dark) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('wholemarket_dark_mode', dark);
-    } catch (_) {
-      // A preference write failure should not crash the UI.
-    }
-  }
+class _SessionApp extends StatelessWidget {
+  const _SessionApp({super.key, required this.signedIn});
+  final bool signedIn;
 
   @override
   Widget build(BuildContext context) {
@@ -90,24 +139,24 @@ class _WholeMarketAppState extends State<WholeMarketApp> {
       darkTheme: dark.copyWith(
         textTheme: GoogleFonts.interTextTheme(dark.textTheme),
       ),
-      themeMode: _themeMode,
-      initialRoute: AppRoutes.signIn,
-      routes: {
-        AppRoutes.signIn: (_) => const SignInScreen(),
-        AppRoutes.signUp: (_) => const SignUpScreen(),
-        AppRoutes.forgotPassword: (_) => const ForgotPasswordScreen(),
-        AppRoutes.verifyEmail: (_) => const EmailVerificationScreen(),
-        AppRoutes.resetPassword: (_) => const ResetPasswordScreen(),
-        AppRoutes.home: (_) => const HomeScreen(),
-        AppRoutes.profile: (_) => ProfileSettingsScreen(
-          onThemeChanged: _changeTheme,
-        ),
-      },
+      themeMode: context.watch<SettingsProvider>().themeMode,
+      home: signedIn ? const HomeScreen() : const SignInScreen(),
+      routes: signedIn
+          ? {
+              AppRoutes.home: (_) => const HomeScreen(),
+              AppRoutes.profile: (_) => const ProfileSettingsScreen(),
+              AppRoutes.verifyEmail: (_) => const EmailVerificationScreen(),
+              AppRoutes.resetPassword: (_) => const ResetPasswordScreen(),
+            }
+          : {
+              AppRoutes.signIn: (_) => const SignInScreen(),
+              AppRoutes.signUp: (_) => const SignUpScreen(),
+              AppRoutes.forgotPassword: (_) => const ForgotPasswordScreen(),
+            },
     );
   }
 }
 
-/// Existing teammate main tab shell, preserved and extended with Profile route.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -117,75 +166,35 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int selectedIndex = 0;
-  int dashboardVersion = 0;
-  int dataVersion = 0;
-  int inventoryVersion = 0;
   bool showActiveOffers = false;
-  int initialInventoryFilter = 0;
+  int? initialInventoryFilter;
+
+  void _changeTab(int index) {
+    setState(() {
+      selectedIndex = index;
+      if (index != 1) initialInventoryFilter = null;
+      if (index != 3) showActiveOffers = false;
+    });
+  }
 
   void _openExpiringSoon() {
     setState(() {
       initialInventoryFilter = 1;
-      inventoryVersion++;
       selectedIndex = 1;
     });
   }
 
-  Future<void> _openActiveOffers() async {
-    setState(() => showActiveOffers = true);
-    await _changeTab(3, keepActiveFilter: true);
-  }
-
-  Future<void> _openPriceGaps() async {
-    try {
-      final latest = await DatabaseHelper.instance.getProducts();
-      if (!mounted) return;
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => CompetitorComparisonScreen(products: latest),
-        ),
-      );
-      if (mounted) setState(() => dashboardVersion++);
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open price comparison: $error')),
-      );
-    }
-  }
-
-  final List<Product> products = [];
-
-  Future<void> _changeTab(int index, {bool keepActiveFilter = false}) async {
-    if (index == 1) {
-      initialInventoryFilter = 0;
-      inventoryVersion++;
-    }
-    if (index == 3 && !keepActiveFilter) showActiveOffers = false;
-    // Inventory persists changes to SQLite. Refresh before pricing/promos.
-    if (index == 2 || index == 3) {
-      try {
-        final latest = await DatabaseHelper.instance.getProducts();
-        if (!mounted) return;
-        setState(() {
-          products
-            ..clear()
-            ..addAll(latest);
-          dataVersion++;
-          selectedIndex = index;
-        });
-      } catch (error) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load products: $error')),
-        );
-      }
-      return;
-    }
+  void _openActiveOffers() {
     setState(() {
-      selectedIndex = index;
-      if (index == 0) dashboardVersion++;
+      showActiveOffers = true;
+      selectedIndex = 3;
     });
+  }
+
+  void _openPriceGaps() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const CompetitorComparisonScreen()),
+    );
   }
 
   @override
@@ -195,7 +204,6 @@ class _HomeScreenState extends State<HomeScreen> {
         index: selectedIndex,
         children: [
           DashboardScreen(
-            key: ValueKey(dashboardVersion),
             onAddProduct: () => _changeTab(1),
             onViewPricing: () => _changeTab(2),
             onExpiringSoon: _openExpiringSoon,
@@ -204,20 +212,9 @@ class _HomeScreenState extends State<HomeScreen> {
             onSuggestions: () => _changeTab(2),
             onProfile: () => Navigator.pushNamed(context, AppRoutes.profile),
           ),
-          InventoryScreen(
-            key: ValueKey('inventory-$inventoryVersion'),
-            products: products,
-            initialExpiryFilter: initialInventoryFilter,
-          ),
-          DiscountRecommendationsScreen(
-            key: ValueKey('pricing-$dataVersion'),
-            products: products,
-          ),
-          PromotionPlannerScreen(
-            key: ValueKey('promos-$dataVersion'),
-            products: products,
-            initialShowActiveOnly: showActiveOffers,
-          ),
+          InventoryScreen(initialExpiryFilter: initialInventoryFilter),
+          const DiscountRecommendationsScreen(),
+          PromotionPlannerScreen(initialShowActiveOnly: showActiveOffers),
         ],
       ),
       bottomNavigationBar: NavigationBar(

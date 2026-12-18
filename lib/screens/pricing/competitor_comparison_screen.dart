@@ -1,4 +1,7 @@
-import 'package:wholemarket/models/product.dart';
+import 'package:provider/provider.dart';
+
+import '../../providers/product_provider.dart';
+
 import 'package:flutter/material.dart';
 
 import 'add_competitor_price_screen.dart';
@@ -7,9 +10,7 @@ import 'package:wholemarket/models/competitor_observation.dart';
 import 'package:wholemarket/providers/competitor_provider.dart';
 
 class CompetitorComparisonScreen extends StatefulWidget {
-  final List<Product> products;
-
-  const CompetitorComparisonScreen({super.key, required this.products});
+  const CompetitorComparisonScreen({super.key});
 
   @override
   State<CompetitorComparisonScreen> createState() =>
@@ -18,27 +19,42 @@ class CompetitorComparisonScreen extends StatefulWidget {
 
 class _CompetitorComparisonScreenState
     extends State<CompetitorComparisonScreen> {
-  final CompetitorProvider _competitorProvider = CompetitorProvider();
+  CompetitorProvider get _competitorProvider =>
+      context.read<CompetitorProvider>();
   List<CompetitorObservation> get observations =>
       _competitorProvider.observations;
   bool _isSaving = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _competitorProvider.addListener(_onObservationsChanged);
-    _competitorProvider.loadObservations();
-  }
-
-  void _onObservationsChanged() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void dispose() {
-    _competitorProvider.removeListener(_onObservationsChanged);
-    _competitorProvider.dispose();
-    super.dispose();
+  Future<void> _deleteObservation(CompetitorObservation observation) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete observation?'),
+        content: Text('Remove the price recorded for ${observation.store}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _isSaving = true);
+    final deleted = await _competitorProvider.deleteObservation(observation.id);
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          deleted ? 'Observation deleted.' : 'Could not delete observation.',
+        ),
+      ),
+    );
   }
 
   String _formatDate(DateTime date) {
@@ -47,7 +63,9 @@ class _CompetitorComparisonScreenState
 
   @override
   Widget build(BuildContext context) {
-    final products = widget.products;
+    final inventory = context.watch<ProductProvider>();
+    final products = inventory.products;
+    context.watch<CompetitorProvider>();
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -119,17 +137,24 @@ class _CompetitorComparisonScreenState
 
                   // Scrollable competitor observations
                   Expanded(
-                    child: _competitorProvider.isLoading
+                    child: inventory.isLoading || _competitorProvider.isLoading
                         ? const Center(child: CircularProgressIndicator())
-                        : _competitorProvider.errorMessage != null
+                        : (inventory.errorMessage ??
+                                  _competitorProvider.errorMessage) !=
+                              null
                         ? Center(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(_competitorProvider.errorMessage!),
+                                Text(
+                                  (inventory.errorMessage ??
+                                      _competitorProvider.errorMessage)!,
+                                ),
                                 TextButton(
-                                  onPressed: () =>
-                                      _competitorProvider.loadObservations(),
+                                  onPressed: () {
+                                    inventory.loadProducts();
+                                    _competitorProvider.loadObservations();
+                                  },
                                   child: const Text('Retry'),
                                 ),
                               ],
@@ -259,6 +284,20 @@ class _CompetitorComparisonScreenState
                                             fontSize: 12,
                                           ),
                                         ),
+                                        Align(
+                                          alignment: Alignment.centerRight,
+                                          child: TextButton.icon(
+                                            onPressed: _isSaving
+                                                ? null
+                                                : () => _deleteObservation(
+                                                    observation,
+                                                  ),
+                                            icon: const Icon(
+                                              Icons.delete_outline,
+                                            ),
+                                            label: const Text('Delete'),
+                                          ),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -284,6 +323,9 @@ class _CompetitorComparisonScreenState
                   ElevatedButton.icon(
                     onPressed:
                         _isSaving ||
+                            inventory.isLoading ||
+                            inventory.errorMessage != null ||
+                            products.isEmpty ||
                             _competitorProvider.isLoading ||
                             _competitorProvider.errorMessage != null
                         ? null
@@ -294,7 +336,7 @@ class _CompetitorComparisonScreenState
                                   MaterialPageRoute(
                                     builder: (context) =>
                                         AddCompetitorPriceScreen(
-                                          products: widget.products,
+                                          products: products,
                                         ),
                                   ),
                                 );

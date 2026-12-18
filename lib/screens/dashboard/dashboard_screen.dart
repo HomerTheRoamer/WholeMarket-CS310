@@ -1,11 +1,11 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
 
 import '../../services/discount_service.dart';
 
-import '../../services/product_service.dart';
+import '../../providers/product_provider.dart';
+import '../../providers/promotion_provider.dart';
+import '../../providers/competitor_provider.dart';
 import '../../models/product.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -33,87 +33,47 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  final ProductService _productService = ProductService();
-  List<Product> products = [];
-  bool isLoading = true;
-  String? errorMessage;
-  int activeOffers = 0;
-  int priceGaps = 0;
-  int suggestions = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadProducts();
-  }
-
   Future<void> _loadProducts() async {
-    setState(() {
-      isLoading = true;
-      errorMessage = null;
-    });
-
-    try {
-      final savedProducts = await _productService.fetchProducts();
-
-      final prefs = await SharedPreferences.getInstance();
-      final now = DateTime.now();
-      final savedPromotions =
-      jsonDecode(prefs.getString('saved_promotions') ?? '[]') as List;
-      final savedObservations = jsonDecode(
-        prefs.getString('saved_competitor_observations') ?? '[]',
-      ) as List;
-      final active = savedPromotions.where((entry) {
-        final promotion = entry as Map;
-        final start = DateTime.parse(promotion['startDate'] as String);
-        final end = DateTime.parse(promotion['endDate'] as String);
-        final today = DateTime(now.year, now.month, now.day);
-        return !today.isBefore(DateTime(start.year, start.month, start.day)) &&
-            !today.isAfter(DateTime(end.year, end.month, end.day));
-      }).length;
-      final byId = {for (final product in savedProducts) product.id: product};
-      final gaps = savedObservations.where((entry) {
-        final observation = entry as Map;
-        final product = byId[observation['productId']];
-        if (product == null) return false;
-        final price = (observation['price'] as num).toDouble();
-        return price < product.sellingPrice;
-      }).length;
-      final recommended = savedProducts.where((product) {
-        if (product.isExpired) return false;
-        final discount = DiscountService.recommendedDiscount(
-          daysLeft: product.daysUntilExpiry,
-          peakSeason: product.season,
-          today: now,
-        );
-        return discount > 0 &&
-            DiscountService.isAboveCost(
-              product.sellingPrice,
-              product.unitCost,
-              discount,
-            );
-      }).length;
-      if (!mounted) return;
-
-      setState(() {
-        activeOffers = active;
-        priceGaps = gaps;
-        suggestions = recommended;
-        products = savedProducts;
-        isLoading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        isLoading = false;
-        errorMessage = 'Could not load your store data.';
-      });
-    }
+    await Future.wait([
+      context.read<ProductProvider>().loadProducts(),
+      context.read<PromotionProvider>().loadPromotions(),
+      context.read<CompetitorProvider>().loadObservations(),
+    ]);
   }
 
   @override
   Widget build(BuildContext context) {
+    final inventory = context.watch<ProductProvider>();
+    final promotions = context.watch<PromotionProvider>();
+    final competitor = context.watch<CompetitorProvider>();
+    final products = inventory.products;
+    final isLoading =
+        inventory.isLoading || promotions.isLoading || competitor.isLoading;
+    final errorMessage =
+        inventory.errorMessage ??
+        promotions.errorMessage ??
+        competitor.errorMessage;
+    final activeOffers = promotions.activePromotions.length;
+    final byId = {for (final product in products) product.id: product};
+    final priceGaps = competitor.observations.where((observation) {
+      final product = byId[observation.productId];
+      return product != null && observation.price < product.sellingPrice;
+    }).length;
+    final suggestions = products.where((product) {
+      if (product.isExpired) return false;
+      final discount = DiscountService.recommendedDiscount(
+        daysLeft: product.daysUntilExpiry,
+        peakSeason: product.season,
+        today: DateTime.now(),
+      );
+      return discount > 0 &&
+          DiscountService.isAboveCost(
+            product.sellingPrice,
+            product.unitCost,
+            discount,
+          );
+    }).length;
+
     final expiringSoon = products
         .where((product) => product.isExpiringSoon)
         .toList();
@@ -123,174 +83,185 @@ class _DashboardScreenState extends State<DashboardScreen> {
         .toList();
 
     attentionProducts.sort(
-          (a, b) => a.expirationDate.compareTo(b.expirationDate),
+      (a, b) => a.expirationDate.compareTo(b.expirationDate),
     );
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: isLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CircularProgressIndicator(),
+                    TextButton(
+                      onPressed: widget.onProfile,
+                      child: const Text('Profile & settings'),
+                    ),
+                  ],
+                ),
+              )
             : errorMessage != null
-            ? _buildErrorView()
+            ? _buildErrorView(errorMessage)
             : RefreshIndicator(
-          onRefresh: _loadProducts,
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              _buildHeader(),
-
-              const SizedBox(height: 8),
-
-              Text(
-                'Your store at a glance',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-
-              const SizedBox(height: 30),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: _summaryCard(
-                      'Expiring soon',
-                      '${expiringSoon.length}',
-                      Icons.access_time,
-                      onTap: widget.onExpiringSoon,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _summaryCard(
-                      'Active offers',
-                      '$activeOffers',
-                      Icons.local_offer_outlined,
-                      onTap: widget.onActiveOffers,
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 12),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: _summaryCard(
-                      'Price gaps',
-                      '$priceGaps',
-                      Icons.compare_arrows,
-                      onTap: widget.onPriceGaps,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _summaryCard(
-                      'Suggestions',
-                      '$suggestions',
-                      Icons.lightbulb_outline,
-                      onTap: widget.onSuggestions,
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 32),
-
-              Text(
-                'Needs attention',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              if (attentionProducts.isEmpty)
-                Container(
+                onRefresh: _loadProducts,
+                child: ListView(
                   padding: const EdgeInsets.all(20),
-                  decoration: _boxDecoration(),
-                  child: Text(
-                    'No products need attention.',
-                    style: TextStyle(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurfaceVariant,
-                    ),
-                  ),
-                )
-              else
-                ...attentionProducts.map(
-                      (product) => _attentionCard(product),
-                ),
+                  children: [
+                    _buildHeader(),
 
-              const SizedBox(height: 30),
+                    const SizedBox(height: 8),
 
-              Text(
-                'Quick actions',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: widget.onAddProduct,
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add product'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Theme.of(context)
-                            .colorScheme
-                            .primary,
-                        foregroundColor: Theme.of(context)
-                            .colorScheme
-                            .onPrimary,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                    Text(
+                      'Your store at a glance',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  ),
 
-                  const SizedBox(width: 10),
+                    const SizedBox(height: 30),
 
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: widget.onViewPricing,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Theme.of(context)
-                            .colorScheme
-                            .onSurface,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _summaryCard(
+                            'Expiring soon',
+                            '${expiringSoon.length}',
+                            Icons.access_time,
+                            onTap: widget.onExpiringSoon,
+                          ),
                         ),
-                      ),
-                      child: const Text('View pricing'),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _summaryCard(
+                            'Active offers',
+                            '$activeOffers',
+                            Icons.local_offer_outlined,
+                            onTap: widget.onActiveOffers,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+
+                    const SizedBox(height: 12),
+
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _summaryCard(
+                            'Price gaps',
+                            '$priceGaps',
+                            Icons.compare_arrows,
+                            onTap: widget.onPriceGaps,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _summaryCard(
+                            'Suggestions',
+                            '$suggestions',
+                            Icons.lightbulb_outline,
+                            onTap: widget.onSuggestions,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 32),
+
+                    Text(
+                      'Needs attention',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.bold,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ),
+
+                    const SizedBox(height: 14),
+
+                    if (attentionProducts.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: _boxDecoration(),
+                        child: Text(
+                          'No products need attention.',
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                        ),
+                      )
+                    else
+                      ...attentionProducts.map(
+                        (product) => _attentionCard(product),
+                      ),
+
+                    const SizedBox(height: 30),
+
+                    Text(
+                      'Quick actions',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.bold,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: widget.onAddProduct,
+                            icon: const Icon(Icons.add),
+                            label: const Text('Add product'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Theme.of(context)
+                                  .colorScheme
+                                  .primary,
+                              foregroundColor: Theme.of(context)
+                                  .colorScheme
+                                  .onPrimary,
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(width: 10),
+
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: widget.onViewPricing,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Theme.of(context)
+                                  .colorScheme
+                                  .onSurface,
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: const Text('View pricing'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
-        ),
       ),
     );
   }
 
-  Widget _buildErrorView() {
+  Widget _buildErrorView(String errorMessage) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -299,11 +270,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
           children: [
             const Icon(Icons.error_outline, size: 48, color: Colors.red),
             const SizedBox(height: 12),
-            Text(errorMessage!, textAlign: TextAlign.center),
+            Text(errorMessage, textAlign: TextAlign.center),
             const SizedBox(height: 12),
             ElevatedButton(
               onPressed: _loadProducts,
               child: const Text('Try again'),
+            ),
+            TextButton(
+              onPressed: widget.onProfile,
+              child: const Text('Profile & settings'),
             ),
           ],
         ),
@@ -343,11 +318,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _summaryCard(
-      String title,
-      String value,
-      IconData icon, {
-        required VoidCallback onTap,
-      }) {
+    String title,
+    String value,
+    IconData icon, {
+    required VoidCallback onTap,
+  }) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -442,7 +417,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Expanded(
             child: Text(
               '${product.name} · '
-                  '${product.stockQuantity} units',
+              '${product.stockQuantity} units',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "638696612867",
+    "project_id": "wholemarket-cs310",
+    "storage_bucket": "wholemarket-cs310.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:638696612867:android:5725e884a5101a61255a36",
+        "android_client_info": {
+          "package_name": "com.example.wholemarket"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB4YN5SFDH6iQkSA5cRVSrngnQk1KlJH-U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
