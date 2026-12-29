@@ -25,6 +25,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
   DateTime? customEndDate;
   bool _filterChanged = false;
   late final InventoryPreferencesService _preferences;
+  final _searchController = TextEditingController();
+  List<String> recentSearches = [];
 
   static const List<String> _defaultCategories = [
     'Dairy',
@@ -62,6 +64,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     );
     expiryFilter = widget.initialExpiryFilter ?? 0;
     if (widget.initialExpiryFilter == null) _loadSavedFilter();
+    _loadRecentSearches();
   }
 
   @override
@@ -86,6 +89,44 @@ class _InventoryScreenState extends State<InventoryScreen> {
       expiryFilter = saved.filter;
       customStartDate = saved.start;
       customEndDate = saved.end;
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadRecentSearches() async {
+    final searches = await _preferences.loadRecentSearches();
+    if (!mounted) return;
+    setState(() {
+      recentSearches = searches;
+    });
+  }
+
+  Future<void> _saveSearch(String text) async {
+    final searches = await _preferences.addRecentSearch(text);
+    if (!mounted) return;
+    setState(() {
+      recentSearches = searches;
+    });
+  }
+
+  void _useRecentSearch(String text) {
+    _searchController.text = text;
+    setState(() {
+      searchText = text;
+    });
+    _saveSearch(text);
+  }
+
+  Future<void> _clearRecentSearches() async {
+    await _preferences.clearRecentSearches();
+    if (!mounted) return;
+    setState(() {
+      recentSearches = [];
     });
   }
 
@@ -454,6 +495,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
             const SizedBox(height: 16),
 
             TextField(
+              controller: _searchController,
+              textInputAction: TextInputAction.search,
               decoration: const InputDecoration(
                 hintText: 'Search products',
                 prefixIcon: Icon(Icons.search),
@@ -464,7 +507,37 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   searchText = value;
                 });
               },
+              onSubmitted: _saveSearch,
             ),
+
+            if (recentSearches.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Text(
+                    'Recent searches',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: _clearRecentSearches,
+                    child: const Text('Clear'),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: recentSearches
+                    .map(
+                      (text) => ActionChip(
+                    label: Text(text),
+                    onPressed: () => _useRecentSearch(text),
+                  ),
+                )
+                    .toList(),
+              ),
+            ],
 
             const SizedBox(height: 12),
 
