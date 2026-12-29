@@ -576,7 +576,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
             const SizedBox(height: 16),
 
-            Text('${filteredProducts.length} products'),
+            Text(
+              filteredProducts.length == 1
+                  ? '1 product'
+                  : '${filteredProducts.length} products',
+            ),
 
             const SizedBox(height: 12),
 
