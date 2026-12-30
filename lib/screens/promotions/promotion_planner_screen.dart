@@ -31,13 +31,47 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
   void initState() {
     super.initState();
     showActiveOnly = widget.initialShowActiveOnly;
+    _loadFilterPreference();
   }
 
   @override
   void didUpdateWidget(covariant PromotionPlannerScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+
     if (oldWidget.initialShowActiveOnly != widget.initialShowActiveOnly) {
-      showActiveOnly = widget.initialShowActiveOnly;
+      if (widget.initialShowActiveOnly) {
+        showActiveOnly = true;
+      } else {
+        _loadFilterPreference();
+      }
+    }
+  }
+
+  int _filterRevision = 0;
+
+  Future<void> _loadFilterPreference() async {
+    final revision = ++_filterRevision;
+    final saved = await _promotionProvider.loadActiveOnlyPreference();
+
+    if (!mounted || revision != _filterRevision) return;
+    if (widget.initialShowActiveOnly) return;
+
+    setState(() => showActiveOnly = saved);
+  }
+
+  Future<void> _changeFilter(bool value) async {
+    _filterRevision++;
+
+    setState(() => showActiveOnly = value);
+
+    final success = await _promotionProvider.saveActiveOnlyPreference(value);
+
+    if (!mounted) return;
+
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save filter preference.')),
+      );
     }
   }
 
@@ -280,12 +314,12 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                       ),
-                      if (showActiveOnly)
-                        TextButton(
-                          onPressed: () =>
-                              setState(() => showActiveOnly = false),
-                          child: const Text('Show all'),
+                      TextButton(
+                        onPressed: () => _changeFilter(!showActiveOnly),
+                        child: Text(
+                          showActiveOnly ? 'Show all' : 'Active only',
                         ),
+                      ),
                     ],
                   ),
 

@@ -2,11 +2,15 @@ import 'session_notifier.dart';
 
 import '../models/promotion.dart';
 import '../services/promotion_service.dart';
+import '../services/promotion_preferences_service.dart';
 
 class PromotionProvider extends SessionNotifier {
   final PromotionService _service;
+  final PromotionPreferencesService _preferencesService;
 
-  PromotionProvider(String userId) : _service = PromotionService(userId);
+  PromotionProvider(String userId)
+    : _service = PromotionService(userId),
+      _preferencesService = PromotionPreferencesService(userId);
 
   List<Promotion> _promotions = [];
   bool _isLoading = true;
@@ -18,6 +22,14 @@ class PromotionProvider extends SessionNotifier {
 
   List<Promotion> get activePromotions {
     return _promotions.where((promotion) => promotion.isActive).toList();
+  }
+
+  Future<bool> loadActiveOnlyPreference() {
+    return _preferencesService.loadActiveOnly();
+  }
+
+  Future<bool> saveActiveOnlyPreference(bool value) {
+    return _preferencesService.saveActiveOnly(value);
   }
 
   Future<void> loadPromotions() async {
