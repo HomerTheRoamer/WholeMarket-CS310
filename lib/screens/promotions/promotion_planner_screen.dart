@@ -393,7 +393,7 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                                           ),
                                         ),
                                         child: Text(
-                                          '${promotion.discount.toStringAsFixed(0)}% OFF',
+                                          '${promotion.discount.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')}% OFF',
                                           style: TextStyle(
                                             color: Theme.of(context)
                                                 .colorScheme
