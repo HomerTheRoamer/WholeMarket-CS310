@@ -8,6 +8,8 @@ import 'package:wholemarket/providers/promotion_provider.dart';
 
 import 'create_promotion_screen.dart';
 
+import 'package:wholemarket/models/product.dart';
+
 class PromotionPlannerScreen extends StatefulWidget {
   final bool initialShowActiveOnly;
 
@@ -25,19 +27,51 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
   List<Promotion> get promotions => _promotionProvider.promotions;
   bool _isSaving = false;
 
-  bool _isActive(Promotion promotion) => promotion.isActive;
-
   @override
   void initState() {
     super.initState();
     showActiveOnly = widget.initialShowActiveOnly;
+    _loadFilterPreference();
   }
 
   @override
   void didUpdateWidget(covariant PromotionPlannerScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+
     if (oldWidget.initialShowActiveOnly != widget.initialShowActiveOnly) {
-      showActiveOnly = widget.initialShowActiveOnly;
+      if (widget.initialShowActiveOnly) {
+        showActiveOnly = true;
+      } else {
+        _loadFilterPreference();
+      }
+    }
+  }
+
+  int _filterRevision = 0;
+
+  Future<void> _loadFilterPreference() async {
+    final revision = ++_filterRevision;
+    final saved = await _promotionProvider.loadActiveOnlyPreference();
+
+    if (!mounted || revision != _filterRevision) return;
+    if (widget.initialShowActiveOnly) return;
+
+    setState(() => showActiveOnly = saved);
+  }
+
+  Future<void> _changeFilter(bool value) async {
+    _filterRevision++;
+
+    setState(() => showActiveOnly = value);
+
+    final success = await _promotionProvider.saveActiveOnlyPreference(value);
+
+    if (!mounted) return;
+
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save filter preference.')),
+      );
     }
   }
 
@@ -96,7 +130,7 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
     return months[month - 1];
   }
 
-  Widget _buildCalendar() {
+  Widget _buildCalendar(List<Product> products) {
     final firstDay = DateTime(displayedMonth.year, displayedMonth.month, 1);
 
     final daysInMonth = DateTime(
@@ -177,6 +211,9 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                     date.day == today.day;
 
                 final hasPromotion = promotions.any((promotion) {
+                  if (!_promotionProvider.hasValidTarget(promotion, products)) {
+                    return false;
+                  }
                   final start = promotion.startDate;
                   final end = promotion.endDate;
 
@@ -225,7 +262,7 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
     final inventory = context.watch<ProductProvider>();
     final products = inventory.products;
     final visiblePromotions = showActiveOnly
-        ? promotions.where(_isActive).toList()
+        ? _promotionProvider.activePromotionsFor(products)
         : promotions;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -264,7 +301,7 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(12),
-                      child: _buildCalendar(),
+                      child: _buildCalendar(products),
                     ),
                   ),
 
@@ -280,12 +317,12 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                       ),
-                      if (showActiveOnly)
-                        TextButton(
-                          onPressed: () =>
-                              setState(() => showActiveOnly = false),
-                          child: const Text('Show all'),
+                      TextButton(
+                        onPressed: () => _changeFilter(!showActiveOnly),
+                        child: Text(
+                          showActiveOnly ? 'Show all' : 'Active only',
                         ),
+                      ),
                     ],
                   ),
 
@@ -359,7 +396,7 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                                           ),
                                         ),
                                         child: Text(
-                                          '${promotion.discount.toStringAsFixed(0)}% OFF',
+                                          '${promotion.discount.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')}% OFF',
                                           style: TextStyle(
                                             color: Theme.of(context)
                                                 .colorScheme
