@@ -3,6 +3,7 @@ import 'session_notifier.dart';
 import '../models/promotion.dart';
 import '../services/promotion_service.dart';
 import '../services/promotion_preferences_service.dart';
+import '../models/product.dart';
 
 class PromotionProvider extends SessionNotifier {
   final PromotionService _service;
@@ -22,6 +23,24 @@ class PromotionProvider extends SessionNotifier {
 
   List<Promotion> get activePromotions {
     return _promotions.where((promotion) => promotion.isActive).toList();
+  }
+
+  bool hasValidTarget(Promotion promotion, List<Product> products) {
+    if (promotion.type == 'Product') {
+      return products.any((product) => product.id == promotion.productId);
+    }
+
+    if (promotion.type == 'Department') {
+      return products.any((product) => product.category == promotion.category);
+    }
+
+    return true;
+  }
+
+  List<Promotion> activePromotionsFor(List<Product> products) {
+    return activePromotions
+        .where((promotion) => hasValidTarget(promotion, products))
+        .toList();
   }
 
   Future<bool> loadActiveOnlyPreference() {

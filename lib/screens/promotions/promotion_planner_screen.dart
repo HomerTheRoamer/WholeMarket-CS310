@@ -8,6 +8,8 @@ import 'package:wholemarket/providers/promotion_provider.dart';
 
 import 'create_promotion_screen.dart';
 
+import 'package:wholemarket/models/product.dart';
+
 class PromotionPlannerScreen extends StatefulWidget {
   final bool initialShowActiveOnly;
 
@@ -24,8 +26,6 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
   PromotionProvider get _promotionProvider => context.read<PromotionProvider>();
   List<Promotion> get promotions => _promotionProvider.promotions;
   bool _isSaving = false;
-
-  bool _isActive(Promotion promotion) => promotion.isActive;
 
   @override
   void initState() {
@@ -130,7 +130,7 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
     return months[month - 1];
   }
 
-  Widget _buildCalendar() {
+  Widget _buildCalendar(List<Product> products) {
     final firstDay = DateTime(displayedMonth.year, displayedMonth.month, 1);
 
     final daysInMonth = DateTime(
@@ -211,6 +211,9 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                     date.day == today.day;
 
                 final hasPromotion = promotions.any((promotion) {
+                  if (!_promotionProvider.hasValidTarget(promotion, products)) {
+                    return false;
+                  }
                   final start = promotion.startDate;
                   final end = promotion.endDate;
 
@@ -259,7 +262,7 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
     final inventory = context.watch<ProductProvider>();
     final products = inventory.products;
     final visiblePromotions = showActiveOnly
-        ? promotions.where(_isActive).toList()
+        ? _promotionProvider.activePromotionsFor(products)
         : promotions;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -298,7 +301,7 @@ class _PromotionPlannerScreenState extends State<PromotionPlannerScreen> {
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(12),
-                      child: _buildCalendar(),
+                      child: _buildCalendar(products),
                     ),
                   ),
 
